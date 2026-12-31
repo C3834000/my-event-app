@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { LeadStatus, Lead } from '../types';
 import { UserPlus, X, Phone, MessageCircle, Edit, Mail, CheckCircle, Loader2, ExternalLink, Upload } from 'lucide-react';
+import { dialHref } from '../services/phone';
 
 /** מזהה זמן למיון: לידים חדשים (l_timestamp) יופיעו ראשונים */
 const leadRecencyKey = (lead: Lead): number => {
@@ -201,7 +202,9 @@ const LeadsBoard: React.FC = () => {
                <div key={status} className="bg-slate-50/50 rounded-2xl p-4 min-h-[500px] border border-slate-200">
                   <h3 className="font-bold text-slate-700 mb-5">{status} ({leadsInStatus.length})</h3>
                   <div className="space-y-4">
-                    {leadsInStatus.map(lead => (
+                    {leadsInStatus.map(lead => {
+                      const callHref = dialHref(lead.phone);
+                      return (
                         <div key={lead.id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 group">
                           <div className="flex justify-between items-start">
                             <h4 className="font-bold text-slate-800">{lead.name}</h4>
@@ -210,7 +213,7 @@ const LeadsBoard: React.FC = () => {
                             </div>
                           </div>
                           <div className="mt-2 text-xs text-slate-500 space-y-1">
-                            <div className="flex items-center gap-2"><Phone size={12}/>{lead.phone}</div>
+                            <div className="flex items-center gap-2"><Phone size={12}/>{callHref ? <a href={callHref} className="hover:text-purple-600 hover:underline" aria-label={`חיוג אל ${lead.name}`}><bdi dir="ltr">{lead.phone}</bdi></a> : lead.phone}</div>
                             {lead.email && <div className="flex items-center gap-2"><Mail size={12}/>{lead.email}</div>}
                           </div>
                           {lead.eventDetails && (
@@ -235,6 +238,9 @@ const LeadsBoard: React.FC = () => {
                                 </button>
                              </div>
                              <div className="flex gap-2">
+                                {callHref && <a href={callHref} className="flex-1 bg-sky-50 text-sky-600 py-2 rounded-lg text-[10px] font-black border border-sky-100 flex items-center justify-center gap-1">
+                                   <Phone size={12}/> חייג
+                                </a>}
                                 <button type="button" onClick={() => handleWhatsAppShare(lead)} className="flex-1 bg-green-50 text-green-600 py-2 rounded-lg text-[10px] font-black border border-green-100 flex items-center justify-center gap-1">
                                    <MessageCircle size={12}/> וואטסאפ
                                 </button>
@@ -244,8 +250,8 @@ const LeadsBoard: React.FC = () => {
                              </div>
                           </div>
                         </div>
-                      ))
-                    }
+                      );
+                    })}
                   </div>
                </div>
              )
