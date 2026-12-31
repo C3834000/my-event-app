@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Phone, Mail, Search, ChevronDown, ChevronUp, MessageCircle, Send, Plus, Upload, X, Calendar, Loader2, Edit, ExternalLink, DollarSign, ListTodo } from 'lucide-react';
+import { dialHref } from '../services/phone';
 import { Customer } from '../types';
 import { parseCSV } from '../services/utils';
 import { Link, useNavigate } from 'react-router-dom';
@@ -208,6 +209,7 @@ const CustomersBoard: React.FC = () => {
                                 const totalPaid = cEvents.reduce((sum, ev) => sum + (ev.paidAmount || 0), 0);
                                 const totalDebt = cEvents.reduce((sum, ev) => sum + (ev.amount - (ev.paidAmount || 0)), 0);
                                 const isExpanded = expandedCustomer === c.id;
+                                const callHref = dialHref(c.phone);
                                 const isSearchMatch = searchTerm.trim().length > 0;
                                 return (
                                     <div key={c.id} className={`p-5 transition-all ${isSearchMatch ? 'bg-purple-50/50 border-r-4 border-purple-500' : 'hover:bg-slate-50/50'}`}>
@@ -218,7 +220,7 @@ const CustomersBoard: React.FC = () => {
                                                     <button onClick={() => setExpandedCustomer(isExpanded ? null : c.id)} className="text-xs font-bold text-purple-600 hover:underline">{isExpanded ? 'כווץ' : 'הצג פרטים'}</button>
                                                 </div>
                                                 <div className="flex flex-wrap gap-4 text-sm text-slate-600">
-                                                    <span className="flex items-center gap-1.5"><Phone size={14} className="text-purple-500"/>{c.phone}</span>
+                                                    <span className="flex items-center gap-1.5"><Phone size={14} className="text-purple-500"/>{callHref ? <a href={callHref} className="hover:text-purple-600 hover:underline" aria-label={`חיוג אל ${c.name}`}><bdi dir="ltr">{c.phone}</bdi></a> : c.phone}</span>
                                                     <span className="flex items-center gap-1.5"><Mail size={14} className="text-purple-500"/>{c.email}</span>
                                                 </div>
                                                 <div className="flex items-center gap-3">
@@ -325,6 +327,7 @@ const CustomersBoard: React.FC = () => {
                                                 <button onClick={() => setEditingCustomer(c)} className="p-2.5 text-slate-600 hover:bg-slate-100 rounded-xl transition-colors" title="ערוך לקוח"><Edit size={18}/></button>
                                                 <button onClick={() => navigate(`/mail?compose=${encodeURIComponent(c.email || '')}`)} className="p-2.5 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="שלח מייל"><Mail size={18}/></button>
                                                 <button onClick={() => handleSendPortal(c)} disabled={sendingPortalId === c.id} className="p-2.5 text-purple-600 hover:bg-purple-50 rounded-xl transition-colors" title="שלח פורטל במייל">{sendingPortalId === c.id ? <Loader2 size={18} className="animate-spin"/> : <Send size={18}/>}</button>
+                                                {callHref && <a href={callHref} className="p-2.5 text-sky-600 hover:bg-sky-50 rounded-xl transition-colors" title="חייג" aria-label={`חייג אל ${c.name}`}><Phone size={18}/></a>}
                                                 <button onClick={() => handleWhatsApp(c.phone)} className="p-2.5 text-green-600 hover:bg-green-50 rounded-xl transition-colors" title="וואטסאפ"><MessageCircle size={18}/></button>
                                                 <button
                                                   type="button"
