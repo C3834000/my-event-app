@@ -17,7 +17,7 @@ test('שווי אירועי החודש, הזמנות שנוצרו החודש ו�
     event({ id: 'cancelled', amount: 500, paidAmount: 200, paymentDate: '2026-11-05', status: EventStatus.Cancelled }),
     event({ id: 'previous-year', date: '2025-11-22', amount: 700, paidAmount: 50, paymentDate: '2025-11-22', createdAt: '2025-11-22T12:00:00.000Z' }),
   ];
-  assert.deepEqual(summarizeSecretaryMonthlyFinance(events, '2026-11-22'), { booked: 1500, created: 1900, paid: 650, undatedPayments: 1, undatedBookings: 1, datedBookings: 4 });
+  assert.deepEqual(summarizeSecretaryMonthlyFinance(events, '2026-11-22'), { booked: 1500, created: 1900, createdCount: 2, paid: 650, paidCount: 2, undatedPayments: 1, undatedBookings: 1, datedBookings: 4 });
 });
 
 test('בקשת הזמנה אינה נספרת עד האישור, וגם אישור שממתין להודעה נספר', () => {

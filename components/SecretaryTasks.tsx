@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckSquare, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { CheckSquare, Plus, X } from 'lucide-react';
 import type { Task, TaskActivity } from '../types';
 import { TaskPriority } from '../types';
 import { buildSecretaryDeskData } from '../services/secretaryDesk';
-import { appendSecretaryTaskActivity, saveSecretaryTask } from '../services/secretaryTaskUpdate';
+import { appendSecretaryTaskActivity, markTaskNoAnswer, saveSecretaryTask } from '../services/secretaryTaskUpdate';
 import { tasksService } from '../services/supabase';
 import { parseEventDateKey } from '../services/eventKpi';
 
@@ -19,7 +19,6 @@ const activityStamp = (value: string) => {
 
 const SecretaryTasks: React.FC<{ data: DeskData; today: string; ready: boolean; refresh: () => Promise<void> }> = ({ data, today, ready, refresh }) => {
   const [filter, setFilter] = useState<Filter>('daily');
-  const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<Task | null>(null);
   const [title, setTitle] = useState('');
@@ -34,11 +33,6 @@ const SecretaryTasks: React.FC<{ data: DeskData; today: string; ready: boolean; 
     const keys = filter === 'done' ? ['done'] : filter === 'all' ? ['urgent', 'today', 'backlog', 'stuck', 'week', 'later'] : ['urgent', 'today', 'backlog', 'stuck'];
     return keys.flatMap(key => data.grouped[key as keyof typeof data.grouped].map(task => ({ task, bucket: key })));
   }, [data, filter]);
-  const pageSize = 5;
-  const lastPage = Math.max(0, Math.ceil(list.length / pageSize) - 1);
-  const visiblePage = Math.min(page, lastPage);
-  const rows = list.slice(visiblePage * pageSize, (visiblePage + 1) * pageSize);
-  const setTab = (next: Filter) => { setFilter(next); setPage(0); };
   const close = () => { setSelected(null); setAdding(false); setMessage(''); };
   const openTask = (task: Task) => { setSelected(task); setNote(task.doneNote || ''); setMessage(''); };
   const taskUpdates = (task: Task) => {
@@ -67,6 +61,12 @@ const SecretaryTasks: React.FC<{ data: DeskData; today: string; ready: boolean; 
     catch (error) { setMessage(error instanceof Error ? error.message : 'העדכון לא אושר בענן.'); }
     finally { setBusy(false); }
   };
+  const noAnswer = async (task: Task) => {
+    if (busy) return; setBusy(true); setMessage('');
+    try { await markTaskNoAnswer(task.id, refresh); setMessage('השיחה עברה ללשונית "אין מענה".'); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'העדכון לא אושר בענן.'); }
+    finally { setBusy(false); }
+  };
   const addUpdate = async (event: React.FormEvent, task: Task) => {
     event.preventDefault();
     const text = (drafts[task.id] || '').trim();
@@ -89,30 +89,29 @@ const SecretaryTasks: React.FC<{ data: DeskData; today: string; ready: boolean; 
     } catch { setMessage('לא התקבל אישור לשמירה. רעננו את הנתונים לפני ניסיון נוסף.'); }
     finally { setBusy(false); }
   };
-  return <section className="h-full min-h-0 flex flex-col rounded-2xl border border-violet-200 bg-violet-50/60 p-3 shadow-sm" aria-labelledby="secretary-task-heading">
+  return <section className="h-full min-h-0 flex flex-col " aria-labelledby="secretary-task-heading">
     <div className="flex items-center justify-between gap-1 shrink-0"><h2 id="secretary-task-heading" className="flex items-center gap-1 font-black text-violet-950"><CheckSquare size={18} className="text-violet-700" /> משימות</h2><button type="button" disabled={!ready} onClick={() => { setAdding(true); setMessage(''); }} className="flex items-center gap-1 rounded-lg bg-violet-700 px-2 py-1.5 text-xs font-bold text-white disabled:opacity-50"><Plus size={14} /> משימה</button></div>
-    <p className="mt-1 text-[11px] text-slate-500 shrink-0">היום, באיחור ומשימות מצטברות שהוקצו למזכירה</p>
-    <div className="mt-2 flex gap-1 shrink-0">{([['daily', 'לטיפול'], ['all', 'כל הפתוחות'], ['done', 'בוצעו היום']] as [Filter, string][]).map(([key, label]) => <button key={key} type="button" onClick={() => setTab(key)} className={`rounded-lg px-2 py-1 text-[11px] font-bold ${filter === key ? 'bg-violet-100 text-violet-800' : 'text-slate-500 hover:bg-slate-50'}`}>{label}</button>)}</div>
+    <p className="mt-1 text-sm text-slate-500 shrink-0">היום, באיחור ומשימות מצטברות שהוקצו למזכירה</p>
+    <div className="mt-2 flex gap-1 shrink-0">{([['daily', 'לטיפול'], ['all', 'כל הפתוחות'], ['done', 'בוצעו היום']] as [Filter, string][]).map(([key, label]) => <button key={key} type="button" onClick={() => setFilter(key)} className={`rounded-lg px-2 py-1 text-sm font-bold ${filter === key ? 'bg-violet-100 text-violet-800' : 'text-slate-500 hover:bg-slate-50'}`}>{label}</button>)}</div>
     <div className="mt-1 flex-1 min-h-0 overflow-y-auto">
-      {rows.map(({ task, bucket }) => {
+      {list.map(({ task, bucket }) => {
         const latest = taskUpdates(task)[0];
-        return <article key={task.id} className="min-w-0 max-w-2xl overflow-hidden border-b border-violet-200 py-1.5">
+        return <article key={task.id} className="min-w-0 overflow-hidden border-b border-slate-200 py-2.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <input type="checkbox" aria-label={`${task.isCompleted ? 'ביטול השלמת' : 'סימון כבוצעה:'} ${task.title}`} checked={task.isCompleted} disabled={busy} onChange={() => void complete(task)} className="h-4 w-4 shrink-0 accent-green-600" />
-            <button type="button" onClick={() => openTask(task)} title={task.title} className="text-right min-w-0 flex-1 overflow-hidden"><span className={`block line-clamp-2 break-words text-xs font-bold ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-800'}`}>{task.title}</span><span className="block truncate text-[10px] text-slate-500">{labels[bucket]}{parseEventDateKey(task.dueDate) ? ` · ${parseEventDateKey(task.dueDate)!.split('-').reverse().slice(0, 2).join('.')}` : ''}</span></button>
+            <button type="button" onClick={() => openTask(task)} title={task.title} className="text-right min-w-0 flex-1 overflow-hidden"><span className={`block line-clamp-2 break-words text-sm font-bold ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-800'}`}>{task.title}</span><span className="block truncate text-xs text-slate-500">{labels[bucket]}{parseEventDateKey(task.dueDate) ? ` · ${parseEventDateKey(task.dueDate)!.split('-').reverse().slice(0, 2).join('.')}` : ''}</span></button>
           </div>
           {!task.isCompleted && <form onSubmit={event => void addUpdate(event, task)} className="mt-1 flex flex-wrap gap-1 pr-5">
-            <button type="button" disabled={busy} onClick={() => void setQuickStatus(task, 'partial')} aria-pressed={task.deskStatus === 'partial'} aria-label={`בוצע חלקית: ${task.title}`} className={`shrink-0 rounded px-1.5 py-1 text-[10px] font-bold disabled:opacity-50 ${task.deskStatus === 'partial' ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-900'}`}>בוצע חלקית</button><button type="button" disabled={busy} onClick={() => void setQuickStatus(task, 'stuck')} aria-pressed={task.deskStatus === 'stuck'} aria-label={`ממתין למשה: ${task.title}`} className={`shrink-0 rounded px-1.5 py-1 text-[10px] font-bold disabled:opacity-50 ${task.deskStatus === 'stuck' ? 'bg-violet-700 text-white' : 'bg-violet-100 text-violet-800'}`}>ממתין למשה</button>
+            <button type="button" disabled={busy} onClick={() => void setQuickStatus(task, 'partial')} aria-pressed={task.deskStatus === 'partial'} aria-label={`בוצע חלקית: ${task.title}`} className={`shrink-0 rounded px-1.5 py-1 text-xs font-bold disabled:opacity-50 ${task.deskStatus === 'partial' ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-900'}`}>בוצע חלקית</button><button type="button" disabled={busy} onClick={() => void setQuickStatus(task, 'stuck')} aria-pressed={task.deskStatus === 'stuck'} aria-label={`ממתין למשה: ${task.title}`} className={`shrink-0 rounded px-1.5 py-1 text-xs font-bold disabled:opacity-50 ${task.deskStatus === 'stuck' ? 'bg-violet-700 text-white' : 'bg-violet-100 text-violet-800'}`}>ממתין למשה</button><button type="button" disabled={busy} onClick={() => void noAnswer(task)} aria-label={`אין מענה: ${task.title}`} className="shrink-0 rounded bg-orange-100 px-2 py-1 text-xs font-bold text-orange-900 disabled:opacity-50">אין מענה</button>
             <input value={drafts[task.id] || ''} onChange={event => setDrafts(previous => ({ ...previous, [task.id]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter' && event.nativeEvent.isComposing) event.preventDefault(); }} disabled={busy} aria-label={`עדכון טיפול: ${task.title}`} placeholder="עדכון טיפול · Enter" className="min-w-[5rem] flex-1 rounded border border-violet-200 bg-white px-2 py-1 text-xs outline-none focus:border-violet-500 disabled:opacity-50" />
-            <button type="submit" disabled={busy || !(drafts[task.id] || '').trim()} className="rounded bg-violet-100 px-2 text-[10px] font-bold text-violet-800 disabled:opacity-40">הוספה</button>
+            <button type="submit" disabled={busy || !(drafts[task.id] || '').trim()} className="rounded bg-violet-100 px-2 text-xs font-bold text-violet-800 disabled:opacity-40">הוספה</button>
           </form>}
-          {latest && <p className="mt-1 truncate pr-5 text-[10px] text-slate-600" title={latest.text}><span className="font-bold text-violet-700" dir="ltr">{activityStamp(latest.at)}</span> · {latest.text}</p>}
+          {latest && <p className="mt-1 truncate pr-5 text-xs text-slate-600" title={latest.text}><span className="font-bold text-violet-700" dir="ltr">{activityStamp(latest.at)}</span> · {latest.text}</p>}
         </article>;
       })}
-      {!rows.length && <p className="py-3 text-xs text-slate-500">{!ready ? 'ממתינים לסנכרון נתוני ה־CRM…' : filter === 'done' ? 'עדיין לא סומנו משימות כבוצעו היום.' : 'אין משימות בקבוצה זו.'}</p>}
+      {!list.length && <p className="py-3 text-xs text-slate-500">{!ready ? 'ממתינים לסנכרון נתוני ה־CRM…' : filter === 'done' ? 'עדיין לא סומנו משימות כבוצעו היום.' : 'אין משימות בקבוצה זו.'}</p>}
     </div>
-    {message && !adding && !selected && <p role="status" className="text-[11px] text-amber-800 shrink-0">{message}</p>}
-    <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 shrink-0"><Link to="/tasks" className="font-bold text-violet-700">לכל המשימות</Link><span className="flex items-center gap-2"><button type="button" aria-label="עמוד קודם של משימות" onClick={() => setPage(Math.max(0, visiblePage - 1))} disabled={!visiblePage} className="disabled:opacity-30"><ChevronRight size={16} /></button>{visiblePage + 1} / {lastPage + 1}<button type="button" aria-label="עמוד הבא של משימות" onClick={() => setPage(Math.min(lastPage, visiblePage + 1))} disabled={visiblePage >= lastPage} className="disabled:opacity-30"><ChevronLeft size={16} /></button></span></div>
+    {message && !adding && !selected && <p role="status" className="text-sm text-amber-800 shrink-0">{message}</p>}
 
     {(adding || selected) && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-3" role="dialog" aria-modal="true" aria-label={adding ? 'משימה חדשה' : 'פרטי משימה'}>
       <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"><div className="flex justify-between items-center gap-2"><h3 className="font-black text-lg">{adding ? 'משימה חדשה למזכירה' : selected?.title}</h3><button type="button" onClick={close} aria-label="סגירה"><X size={20} /></button></div>

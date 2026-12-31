@@ -6,7 +6,8 @@ import { isConfirmedBookingStatus } from './bookingApproval';
 const creationDateKey = (value: string | null | undefined): string | null => {
   if (!value) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const date = new Date(value);
+  // עמודת created_at נשמרת ב-UTC בלי ציון אזור זמן
+  const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value.replace(' ', 'T')}Z`);
   return Number.isNaN(date.getTime()) ? null : localDateKey(date);
 };
 
@@ -15,6 +16,8 @@ export function summarizeSecretaryMonthlyFinance(events: AppEvent[], today: stri
   const month = today.slice(0, 7);
   let booked = 0;
   let created = 0;
+  let createdCount = 0;
+  let paidCount = 0;
   let paid = 0;
   let undatedPayments = 0;
   let undatedBookings = 0;
@@ -28,14 +31,14 @@ export function summarizeSecretaryMonthlyFinance(events: AppEvent[], today: stri
       if (!createdDate) undatedBookings++;
       else {
         datedBookings++;
-        if (createdDate.slice(0, 7) === month && createdDate <= today) created += amount;
+        if (createdDate.slice(0, 7) === month && createdDate <= today) { created += amount; createdCount++; }
       }
     }
     const amountPaid = Math.max(0, numMoney(event.paidAmount));
     if (!amountPaid) continue;
     const paymentDate = parseEventDateKey(event.paymentDate);
     if (!paymentDate) undatedPayments++;
-    else if (paymentDate.slice(0, 7) === month && paymentDate <= today) paid += amountPaid;
+    else if (paymentDate.slice(0, 7) === month && paymentDate <= today) { paid += amountPaid; paidCount++; }
   }
-  return { booked, created, paid, undatedPayments, undatedBookings, datedBookings };
+  return { booked, created, createdCount, paid, paidCount, undatedPayments, undatedBookings, datedBookings };
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 /** חלון נגיש עם סגירה במקש Escape והחזרת הפוקוס לכפתור שפתח אותו. */
-const SecretaryDialog: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => {
+const SecretaryDialog: React.FC<{ title: string; onClose: () => void; wide?: boolean; children: React.ReactNode }> = ({ title, onClose, wide, children }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -17,9 +17,9 @@ const SecretaryDialog: React.FC<{ title: string; onClose: () => void; children: 
   return <dialog
     ref={dialogRef}
     aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}
+    onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget) onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-    className="fixed m-auto w-[calc(100%-1.5rem)] max-w-xl max-h-[90dvh] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/60"
+    className={`fixed m-auto w-[calc(100%-1.5rem)] ${wide ? 'max-w-4xl' : 'max-w-xl'} max-h-[90dvh] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/60`}
   >
     <div className="flex max-h-[90dvh] flex-col" dir="rtl">
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">

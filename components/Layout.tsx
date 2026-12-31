@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import UnsavedBanner from './UnsavedBanner';
 import { useCategoryCloudSync } from '../data/taskCategories';
 import { Menu, Lock, X } from 'lucide-react';
 
@@ -86,7 +87,7 @@ const Layout: React.FC = () => {
       {/* Mobile Menu Button */}
       <button 
         onClick={() => setIsSidebarOpen(true)}
-        className={`${fixedDesk ? 'xl:hidden top-2 right-2' : 'lg:hidden top-4 right-4'} fixed z-40 bg-slate-900 text-white p-2 rounded-xl shadow-lg`}
+        className={`${fixedDesk ? 'top-2 right-2' : 'lg:hidden top-4 right-4'} fixed z-40 bg-slate-900 text-white p-2 rounded-xl shadow-lg`}
       >
         <Menu size={24} />
       </button>
@@ -94,20 +95,21 @@ const Layout: React.FC = () => {
       {/* Sidebar Overlay for Mobile */}
       {isSidebarOpen && (
         <div 
-            className={`fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[55] ${fixedDesk ? 'xl:hidden' : 'lg:hidden'}`}
+            className={`fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[55] ${fixedDesk ? '' : 'lg:hidden'}`}
             onClick={() => setIsSidebarOpen(false)}
         ></div>
       )}
 
       {/* Sidebar - Fixed Height */}
-      <div className={`fixed inset-y-0 right-0 z-[60] transform transition-transform duration-300 ${fixedDesk ? 'xl:translate-x-0 xl:static xl:block' : 'lg:translate-x-0 lg:static lg:block'} ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'}`}>
-        {fixedDesk && isSidebarOpen && <button type="button" onClick={() => setIsSidebarOpen(false)} aria-label="סגירת תפריט" className="hidden lg:block xl:hidden absolute top-4 left-4 z-[70] text-slate-400 hover:text-white"><X size={24} /></button>}
+      <div className={`fixed inset-y-0 right-0 z-[60] transform transition-transform duration-300 ${fixedDesk ? '' : 'lg:translate-x-0 lg:static lg:block'} ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+        {fixedDesk && isSidebarOpen && <button type="button" onClick={() => setIsSidebarOpen(false)} aria-label="סגירת תפריט" className="hidden lg:block absolute top-4 left-4 z-[70] text-slate-400 hover:text-white"><X size={24} /></button>}
         <Sidebar onClose={() => setIsSidebarOpen(false)} />
       </div>
 
       {/* Main Content - Scrollable */}
-      <main className={`flex-1 min-w-0 ${fixedDesk ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-        <div className={fixedDesk ? 'h-full min-h-0 p-2 md:p-3' : fullBleed ? 'p-3 md:p-4' : 'p-4 md:p-8'}>
+      <main className={`flex-1 min-w-0 flex flex-col ${fixedDesk ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <UnsavedBanner />
+        <div className={fixedDesk ? 'flex-1 min-h-0' : fullBleed ? 'p-3 md:p-4' : 'p-4 md:p-8'}>
           <div className={fixedDesk ? 'h-full min-h-0' : fullBleed ? undefined : 'max-w-7xl mx-auto'}>
             <Outlet />
           </div>

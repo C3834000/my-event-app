@@ -71,7 +71,7 @@ const SecretaryCalendar: React.FC<{ events: AppEvent[]; customers: Customer[]; t
   const moveMonth = (offset: number) => { const next = new Date(month.getFullYear(), month.getMonth() + offset, 1, 12); setMonth(next); setSelected(localDateKey(next)); };
   const goToday = () => { setMonth(monthOf(today)); setSelected(today); };
 
-  return <section className="h-full min-h-0 flex flex-col rounded-2xl border border-sky-200 bg-sky-50/60 p-3 shadow-sm" aria-labelledby="secretary-calendar-heading">
+  return <section className="h-full min-h-0 flex flex-col " aria-labelledby="secretary-calendar-heading">
     <style>{`@media (max-height: 650px) {
       .secretary-calendar-cell { padding: 1px 2px; }
       .secretary-calendar-date { display: flex; align-items: center; justify-content: space-between; font-size: 9px; line-height: 9px; }

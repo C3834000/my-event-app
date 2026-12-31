@@ -1,7 +1,7 @@
 import { AppEvent, Customer, Lead, LeadStatus, Task, TaskPriority } from '../types';
 import { eventContributesToOpenDebt, eventOpenAmount, excludeEventFromKpis, parseEventDateKey } from './eventKpi';
 
-export type SecretaryBucket = 'urgent' | 'today' | 'week' | 'backlog' | 'later' | 'stuck' | 'done';
+export type SecretaryBucket = 'urgent' | 'today' | 'week' | 'backlog' | 'later' | 'stuck' | 'no_answer' | 'done';
 
 export function localDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -21,7 +21,7 @@ export function completedOnDay(value: string | undefined, day: string): boolean 
 
 export function taskBucket(task: Task, today: string, weekEnd: string): SecretaryBucket | null {
   if (task.isCompleted) return completedOnDay(task.completedDate, today) ? 'done' : null;
-  if (task.deskStatus === 'stuck') return 'stuck';
+  if (task.deskStatus === 'stuck' || task.deskStatus === 'no_answer') return task.deskStatus;
   const due = parseEventDateKey(task.dueDate);
   if (due && (due < today || (due === today && Number(task.priority) >= TaskPriority.High))) return 'urgent';
   if (due === today || task.focusDate === today) return 'today';
@@ -33,7 +33,7 @@ export function taskBucket(task: Task, today: string, weekEnd: string): Secretar
 export function buildSecretaryDeskData(tasks: Task[], leads: Lead[], events: AppEvent[], customers: Customer[], today: string) {
   const weekEnd = addCalendarDays(today, 7);
   const mine = tasks.filter(task => task.assignee === 'מזכירה');
-  const grouped: Record<SecretaryBucket, Task[]> = { urgent: [], today: [], week: [], backlog: [], later: [], stuck: [], done: [] };
+  const grouped: Record<SecretaryBucket, Task[]> = { urgent: [], today: [], week: [], backlog: [], later: [], stuck: [], no_answer: [], done: [] };
   for (const task of mine) {
     const bucket = taskBucket(task, today, weekEnd);
     if (bucket) grouped[bucket].push(task);

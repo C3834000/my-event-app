@@ -66,7 +66,8 @@ export const customersService = {
   async delete(id: string): Promise<void> {
     return dbRequest('delete', 'customers', { id });
   },
-  async bulkInsert(customers: Customer[]): Promise<void> {
+  /** ids: הרשומות שהענן קיבל; רשומה חסרה נמחקה בעבר ונחסמה */
+  async bulkInsert(customers: Customer[]): Promise<{ ids?: string[] } | void> {
     if (!customers.length) return;
     return dbRequest('bulkInsert', 'customers', { data: customers });
   },
@@ -89,7 +90,8 @@ export const eventsService = {
   async delete(id: string): Promise<void> {
     return dbRequest('delete', 'events', { id });
   },
-  async bulkInsert(events: AppEvent[]): Promise<void> {
+  /** ids: הרשומות שהענן קיבל; רשומה חסרה נמחקה בעבר ונחסמה */
+  async bulkInsert(events: AppEvent[]): Promise<{ ids?: string[] } | void> {
     if (!events.length) return;
     return dbRequest('bulkInsert', 'events', { data: events });
   },
@@ -109,7 +111,8 @@ export const leadsService = {
   async delete(id: string): Promise<void> {
     return dbRequest('delete', 'leads', { id });
   },
-  async bulkInsert(leads: Lead[]): Promise<void> {
+  /** ids: הרשומות שהענן קיבל; רשומה חסרה נמחקה בעבר ונחסמה */
+  async bulkInsert(leads: Lead[]): Promise<{ ids?: string[] } | void> {
     if (!leads.length) return;
     return dbRequest('bulkInsert', 'leads', { data: leads });
   },
@@ -132,7 +135,8 @@ export const tasksService = {
   async delete(id: string): Promise<void> {
     return dbRequest('delete', 'tasks', { id });
   },
-  async bulkInsert(tasks: Task[]): Promise<void> {
+  /** ids: הרשומות שהענן קיבל; רשומה חסרה נמחקה בעבר ונחסמה */
+  async bulkInsert(tasks: Task[]): Promise<{ ids?: string[] } | void> {
     if (!tasks.length) return;
     return dbRequest('bulkInsert', 'tasks', { data: tasks });
   },

@@ -29,6 +29,8 @@ const TASKS_PAYLOAD_KEYS = new Set([
   'assignee', 'doneNote', 'deskStatus',
 ]);
 
+const SYNCED_TABLES = new Set(['events', 'customers', 'leads', 'tasks']);
+
 export function filterTasksPayload(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
   return Object.fromEntries(Object.entries(data).filter(([k]) => TASKS_PAYLOAD_KEYS.has(k)));
@@ -149,6 +151,9 @@ export const handler = async (event) => {
       case 'update': {
         const payload = filterPayload(table, data);
         const { data: row, error } = await supabase.from(table).update(toSnake(payload)).eq('id', id).select().single();
+        // ברשומות האלה הדפדפן מעלה בעצמו רשומה חסרה בשלמותה. upsert של עדכון חלקי
+        // היה יוצר אירוע בלי סטטוס, או מסתיר את השגיאה האמיתית.
+        if (error && SYNCED_TABLES.has(table)) throw error;
         if (error) {
           // Row might not exist yet - try upsert instead
           const merged = id ? { ...toSnake(payload), id } : toSnake(payload);
@@ -169,9 +174,10 @@ export const handler = async (event) => {
       case 'bulkInsert': {
         if (!Array.isArray(data) || data.length === 0) { result = { success: true }; break; }
         const rows = data.map((row) => filterPayload(table, row));
-        const { error } = await supabase.from(table).upsert(rows.map(toSnake), { onConflict: 'id' });
+        const { data: saved, error } = await supabase.from(table).upsert(rows.map(toSnake), { onConflict: 'id' }).select('id');
         if (error) throw error;
-        result = { success: true };
+        // רשומה שנמחקה בעבר נחסמת בשקט במסד; הדפדפן מזהה אותה לפי ה-id החסר
+        result = { success: true, ids: (saved || []).map((row) => row.id) };
         break;
       }
       case 'upsert': {

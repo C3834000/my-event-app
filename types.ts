@@ -58,7 +58,7 @@ export enum TaskPriority {
 }
 
 export type TaskAssignee = 'משה' | 'מזכירה';
-export type TaskDeskStatus = 'partial' | 'stuck';
+export type TaskDeskStatus = 'partial' | 'stuck' | 'no_answer';
 
 export type TaskCategory =
   | 'קליכיף'

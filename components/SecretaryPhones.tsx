@@ -77,15 +77,15 @@ const SecretaryPhones: React.FC = () => {
     if (save(next)) setRemoved(null);
   };
 
-  return <section className="min-w-0 min-h-0 flex flex-col rounded-lg bg-white/80 p-2 text-rose-900" aria-labelledby="secretary-phones-heading">
+  return <section className="min-w-0 min-h-0 flex flex-col text-slate-900" aria-labelledby="secretary-phones-heading">
     <div className="flex shrink-0 items-center justify-between gap-1">
-      <h3 id="secretary-phones-heading" className="min-w-0 text-xs font-bold"><Phone size={14} className="inline ml-1" />טלפונים שימושיים</h3>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="shrink-0 text-[10px] font-bold text-rose-700 underline">ניהול</button>
+      <h3 id="secretary-phones-heading" className="min-w-0 text-lg font-black"><Phone size={18} className="inline ml-1.5 text-sky-700" />טלפונים שימושיים</h3>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="shrink-0 text-sm font-bold text-sky-800 underline">ניהול</button>
     </div>
     <div className="min-h-0 overflow-y-auto">
-      {phones.length ? phones.map(item => <a key={item.id} href={`tel:${dialNumber(item.phone)}`} className="mt-1 block border-b border-rose-100 pb-1 text-[11px] leading-tight text-rose-800 hover:underline" aria-label={`חיוג אל ${item.name}, ${item.phone}`}>
+      {phones.length ? phones.map(item => <a key={item.id} href={`tel:${dialNumber(item.phone)}`} className="block border-b border-slate-200 py-2 text-sm text-slate-700 hover:underline" aria-label={`חיוג אל ${item.name}, ${item.phone}`}>
         <span className="block truncate">{item.name}</span><bdi className="block text-right font-black" dir="ltr">{item.phone}</bdi>
-      </a>) : <p className="mt-1 text-[10px]">אפשר להוסיף מספרים בניהול.</p>}
+      </a>) : <p className="mt-2 text-sm text-slate-500">אפשר להוסיף מספרים בניהול.</p>}
     </div>
     {open && <SecretaryDialog title="טלפונים שימושיים" onClose={() => { setOpen(false); resetForm(); setRemoved(null); }}>
       <p className="text-xs text-slate-500">המספרים נשמרים בדפדפן הזה בלבד.</p>

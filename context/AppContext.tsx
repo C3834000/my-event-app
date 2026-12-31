@@ -15,6 +15,8 @@ import {
 } from '../services/supabase';
 import { buildPaymentDateUpdates } from '../services/paymentDateImport';
 import { currentYearKey, eventYearKey, incomeDateKey, parseEventDateKey, todayDateKey, numMoney, isPaidForKpi, excludeEventFromKpis } from '../services/eventKpi';
+import { resolvePaymentPatch } from '../services/eventPayment';
+import { PendingWrites, type WriteKind } from '../services/pendingWrites';
 import { approveBooking, bookingEmail, saveBookingEdits, type ApprovalResult } from '../services/bookingApproval';
 
 /** נרמול ערכים מיובאים / ישנים כדי שיופיעו בלוח ובסינונים */
@@ -23,7 +25,9 @@ function normalizeEventRecord<T extends { status?: string; paymentStatus?: strin
   if (paymentStatus === 'לא שולם' || paymentStatus === 'לא שולם ') {
     paymentStatus = PaymentStatus.NotPaid;
   }
-  return paymentStatus !== ev.paymentStatus ? { ...ev, paymentStatus } : ev;
+  // רשומה שנשמרה בלי סטטוס מוצגת בטופס העריכה כ"שוריין" — וכך גם נספרת
+  const status = ev.status || EventStatus.Booked;
+  return paymentStatus !== ev.paymentStatus || status !== ev.status ? { ...ev, paymentStatus, status } : ev;
 }
 
 /**
@@ -130,7 +134,8 @@ interface AppContextType {
   sendPortalEmailForCustomer: (customerId: string) => Promise<{ success: boolean; email: string; url: string }>;
   addEvent: (event: AppEvent) => void;
   updateEventStatus: (id: string, status: EventStatus) => void;
-  updateEvent: (id: string, updates: Partial<AppEvent>) => void;
+  /** מחזיר true רק אחרי שהענן אישר את השמירה */
+  updateEvent: (id: string, updates: Partial<AppEvent>) => Promise<boolean>;
   deleteEvent: (id: string) => void;
   addCustomer: (customer: Customer) => void;
   updateCustomer: (id: string, updates: Partial<Customer>) => void;
@@ -167,6 +172,10 @@ interface AppContextType {
   /** האם הסנכרון האחרון מהענן הצליח */
   cloudSyncOk: boolean;
   lastCloudSyncAt: string | null;
+  /** מספר עדכונים שהענן עדיין לא אישר, אחרי ניסיון שנכשל */
+  unsavedCount: number;
+  retryUnsaved: () => Promise<void>;
+  discardUnsaved: () => Promise<void>;
   addCustomForm: (form: CustomForm) => void;
   updateCustomForm: (id: string, updates: Partial<CustomForm>) => void;
   deleteCustomForm: (id: string) => void;
@@ -258,13 +267,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fn().catch(err => console.warn('☁️ sync:', (err as Error).message));
   };
 
+  const [failedWrites, setFailedWrites] = useState(0);
+  const [failedUploads, setFailedUploads] = useState<Partial<Record<WriteKind, number>>>({});
+  const pendingRef = useRef<PendingWrites | null>(null);
+  if (!pendingRef.current) {
+    const services = { events: eventsService, customers: customersService, leads: leadsService, tasks: tasksService };
+    const pendingWrites: PendingWrites = new PendingWrites(
+      window.localStorage,
+      (kind, id, patch) => services[kind].update(id, patch),
+      () => setFailedWrites(pendingWrites.failedCount()),
+    );
+    pendingRef.current = pendingWrites;
+  }
+  const pending = pendingRef.current;
+  const pullsStarted = useRef(0);
+  const pullApplied = useRef(0);
+
+  /** באירועים ובמשימות ריקון שדה (undefined) נשלח כ-null; אחרת JSON משמיט אותו והערך הישן חוזר */
+  const saveToCloud = (kind: WriteKind, id: string, patch: object): Promise<boolean> => pending.save(kind, id,
+    kind === 'events' || kind === 'tasks'
+      ? Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value === undefined ? null : value]))
+      : { ...patch });
+
+  /** מעלה רשומות שקיימות רק כאן. רשומה שהענן דחה נמחקה במכשיר אחר, ולכן יורדת גם מכאן. */
+  const uploadLocalOnly = async <T extends { id: string }>(
+    kind: WriteKind,
+    rows: T[],
+    upload: (rows: T[]) => Promise<{ ids?: string[] } | void>,
+    setRows: React.Dispatch<React.SetStateAction<T[]>>,
+  ) => {
+    let failed = 0;
+    const send = async (batch: T[]) => {
+      const result = await upload(batch);
+      if (!result || !Array.isArray(result.ids)) return;
+      const accepted = new Set(result.ids);
+      const rejected = new Set(batch.map(row => row.id).filter(id => !accepted.has(id)));
+      if (!rejected.size) return;
+      recordDeletedIds(kind, [...rejected]);
+      rejected.forEach(id => pending.drop(kind, id));
+      setRows(previous => previous.filter(row => !rejected.has(row.id)));
+    };
+    if (rows.length) {
+      try { await send(rows); }
+      catch {
+        // רשומה אחת פגומה לא תעכב את השאר
+        for (const row of rows) await send([row]).catch(() => { failed++; });
+      }
+    }
+    setFailedUploads(previous => (previous[kind] || 0) === failed ? previous : { ...previous, [kind]: failed });
+  };
+
   /** מושך מהענן ומחיל כמקור אמת; מעלה לענן רשומות שקיימות רק מקומית */
-  const pullCloudAsSourceOfTruth = async (localSnapshot?: {
-    events: AppEvent[];
-    customers: Customer[];
-    leads: Lead[];
-    tasks: Task[];
-  }) => {
+  const pullCloudAsSourceOfTruth = async () => {
+    const pullNumber = ++pullsStarted.current;
+    const readStartedAt = Date.now();
     const [cloudEvents, cloudCustomers, cloudLeads, cloudTasks] = await Promise.all([
       eventsService.getAll(),
       customersService.getAll(),
@@ -272,10 +328,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       tasksService.getAll(),
     ]);
 
-    const localEvents = localSnapshot?.events ?? [];
-    const localCust = localSnapshot?.customers ?? [];
-    const localLeadsArr = localSnapshot?.leads ?? [];
-    const localTasksArr = localSnapshot?.tasks ?? [];
+    // קריאה ישנה שהסתיימה אחרי חדשה ממנה לא תדרוס אותה
+    if (pullNumber < pullApplied.current) return;
+    pullApplied.current = pullNumber;
+
+    // המצב העדכני, כולל רשומות שנוספו בזמן הקריאה
+    const { events: localEvents, customers: localCust, leads: localLeadsArr, tasks: localTasksArr } = dataRef.current;
 
     // מצבות מחיקה — רשומות שנמחקו לא יעלו מחדש ולא יוצגו
     const deleted = loadDeletedIds();
@@ -284,14 +342,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const delLead = new Set(deleted.leads);
     const delTask = new Set(deleted.tasks);
 
-    const nextEvents = applyCloudAsSourceOfTruth(localEvents, cloudEvents as AppEvent[], normalizeEventRecord)
+    const nextEvents = pending.overlay('events', applyCloudAsSourceOfTruth(localEvents, cloudEvents as AppEvent[], normalizeEventRecord), readStartedAt)
       .filter((e) => !delEv.has(e.id));
-    const nextCustomers = applyCloudAsSourceOfTruth(localCust, cloudCustomers as Customer[])
+    const nextCustomers = pending.overlay('customers', applyCloudAsSourceOfTruth(localCust, cloudCustomers as Customer[]), readStartedAt)
       .filter((c) => !delCust.has(c.id));
-    const nextLeads = applyCloudAsSourceOfTruth(localLeadsArr, cloudLeads as Lead[])
+    const nextLeads = pending.overlay('leads', applyCloudAsSourceOfTruth(localLeadsArr, cloudLeads as Lead[]), readStartedAt)
       .filter((l) => !delLead.has(l.id));
-    const nextTasks = applyCloudAsSourceOfTruth(localTasksArr, cloudTasks as Task[])
+    const nextTasks = pending.overlay('tasks', applyCloudAsSourceOfTruth(localTasksArr, cloudTasks as Task[]), readStartedAt)
       .filter((t) => !delTask.has(t.id));
+
+    // קריאה אורכת עד 25 שניות; אישורים ישנים מדקה כבר אינם נחוצים
+    pending.forgetConfirmedBefore(Date.now() - 60_000);
 
     // אם מכשיר אחר החזיר רשומה שנמחקה — נמחק אותה שוב מהענן (המצבה גוברת)
     (cloudEvents as AppEvent[]).filter((e) => delEv.has(e.id)).forEach((e) => cloudSync(() => eventsService.delete(e.id)));
@@ -302,24 +363,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // העלאת רשומות שקיימות רק מקומית — כדי שלא יישארו "תקועות" מחוץ לענן (ולא כאלה שנמחקו)
     const cloudEventIds = new Set((cloudEvents as AppEvent[]).map((e) => e.id));
     const localOnlyEvents = localEvents.filter((e) => e?.id && !cloudEventIds.has(e.id) && !delEv.has(e.id));
-    if (localOnlyEvents.length > 0) {
-      cloudSync(() => eventsService.bulkInsert(localOnlyEvents));
-    }
+    void uploadLocalOnly('events', localOnlyEvents, eventsService.bulkInsert, setEvents);
     const cloudCustIds = new Set((cloudCustomers as Customer[]).map((c) => c.id));
     const localOnlyCust = localCust.filter((c) => c?.id && !cloudCustIds.has(c.id) && !delCust.has(c.id));
-    if (localOnlyCust.length > 0) {
-      cloudSync(() => customersService.bulkInsert(localOnlyCust));
-    }
+    void uploadLocalOnly('customers', localOnlyCust, customersService.bulkInsert, setCustomers);
     const cloudLeadIds = new Set((cloudLeads as Lead[]).map((l) => l.id));
     const localOnlyLeads = localLeadsArr.filter((l) => l?.id && !cloudLeadIds.has(l.id) && !delLead.has(l.id));
-    if (localOnlyLeads.length > 0) {
-      cloudSync(() => leadsService.bulkInsert(localOnlyLeads));
-    }
+    void uploadLocalOnly('leads', localOnlyLeads, leadsService.bulkInsert, setLeads);
     const cloudTaskIds = new Set((cloudTasks as Task[]).map((t) => t.id));
     const localOnlyTasks = localTasksArr.filter((t) => t?.id && !cloudTaskIds.has(t.id) && !delTask.has(t.id));
-    if (localOnlyTasks.length > 0) {
-      cloudSync(() => tasksService.bulkInsert(localOnlyTasks));
-    }
+    void uploadLocalOnly('tasks', localOnlyTasks, tasksService.bulkInsert, setTasks);
 
     if (cloudEvents.length > 0 || nextEvents.length > 0) setEvents(nextEvents);
     if (cloudCustomers.length > 0 || nextCustomers.length > 0) setCustomers(nextCustomers);
@@ -383,12 +436,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }).catch(() => {});
 
     try {
-      await pullCloudAsSourceOfTruth({
-        events: localEvents,
-        customers: localCust,
-        leads: localLeadsArr,
-        tasks: localTasksArr,
-      });
+      void pending.retryAll();
+      await pullCloudAsSourceOfTruth();
     } catch (err) {
       setCloudSyncOk(false);
       console.warn('☁️ שגיאה בטעינה מהענן, ממשיך עם מטמון מקומי:', (err as Error).message);
@@ -419,8 +468,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const syncFromCloud = async () => {
       if (isPublicPage()) return;
+      void pending.retryAll();
       try {
-        await pullCloudAsSourceOfTruth(dataRef.current);
+        await pullCloudAsSourceOfTruth();
         const cloudSettings = await settingsService.get();
         if (cloudSettings?.data?.activities?.length > 0) {
           setActivities(cloudSettings.data.activities.map((a: any) => ({ ...a, timestamp: new Date(a.timestamp) })));
@@ -430,7 +480,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
     const interval = setInterval(syncFromCloud, 20000);
-    return () => clearInterval(interval);
+    const onOnline = () => void syncFromCloud();
+    window.addEventListener('online', onOnline);
+    return () => { clearInterval(interval); window.removeEventListener('online', onOnline); };
   }, [isLoaded]);
 
   useEffect(() => {
@@ -497,7 +549,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const tomorrowStr = tomorrow.toISOString().split('T')[0];
         
         setTasks(prev => prev.map(t => {
-          if (t.dueDate === today && !t.isCompleted) {
+          if (t.dueDate === today && !t.isCompleted && t.deskStatus !== 'no_answer') {
             console.log(`📅 משימה "${t.title}" לא הושלמה, נדחית למחר`);
             return { ...t, dueDate: tomorrowStr };
           }
@@ -806,7 +858,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // הבטחת מזהה ייחודי + externalId לכל אירוע — כולל כאלה שמגיעים מקישור במייל
     const id = event.id || `e_${Date.now()}`;
     const externalId = event.externalId || `H-${String(id).replace(/^e_/, '')}`;
-    const stamped: AppEvent = { ...event, id, externalId };
+    const stamped: AppEvent = { ...event, id, externalId, createdAt: event.createdAt || new Date().toISOString() };
 
     // הגנת כפילות: אותו מזהה / externalId, או אותו טלפון + תאריך + שעת התחלה
     const normPhone = String(stamped.phone || '').replace(/[^0-9]/g, '');
@@ -827,42 +879,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     console.log('✅ אירוע נוסף:', stamped.title);
   };
   const updateEventStatus = (id: string, status: EventStatus) => {
-    setEvents(prev => prev.map(e => e.id === id ? { ...e, status } : e));
-    cloudSync(() => eventsService.update(id, { status }));
+    void updateEvent(id, { status });
   };
-  const updateEvent = (id: string, updates: Partial<AppEvent>) => {
-    const event = events.find(e => e.id === id);
-    if (event && updates.paymentStatus && updates.paymentStatus !== event.paymentStatus) {
-      addActivity('system', `סטטוס אירוע עודכן: ${event.title} - ${updates.paymentStatus}`);
+  const updateEvent = (id: string, updates: Partial<AppEvent>): Promise<boolean> => {
+    const event = dataRef.current.events.find(e => e.id === id);
+    const patch = event ? resolvePaymentPatch(event, updates, todayDateKey()) : updates;
+    if (event && patch.paymentStatus && patch.paymentStatus !== event.paymentStatus) {
+      addActivity('system', `סטטוס אירוע עודכן: ${event.title} - ${patch.paymentStatus}`);
     }
-
-    // חשוב: אם מסמנים "שולם" בלי paidAmount — משלימים סכום + תאריך תשלום גם לענן,
-    // אחרת הגרפים נשענים על paidAmount=0 / סנכרון מוחק את המילוי המקומי.
-    const patch: Partial<AppEvent> = { ...updates };
-    if (event) {
-      const nextStatus = (patch.paymentStatus ?? event.paymentStatus) as PaymentStatus;
-      const isPaidStatus = isPaidForKpi(nextStatus);
-      const nextAmount = numMoney(patch.amount !== undefined ? patch.amount : event.amount);
-      const nextPaid = numMoney(patch.paidAmount !== undefined ? patch.paidAmount : event.paidAmount);
-      if (patch.paymentStatus && isPaidStatus && nextPaid < nextAmount) {
-        patch.paidAmount = nextAmount;
-      }
-      const nextPaymentDate = patch.paymentDate !== undefined ? patch.paymentDate : event.paymentDate;
-      if (patch.paymentStatus && isPaidStatus && !nextPaymentDate) {
-        patch.paymentDate = todayDateKey();
-      }
-      // "טרם שולם" = לא התקבל כסף בפועל: מאפסים את paidAmount כדי שלא יישאר סכום ישן
-      // שגורם לאירוע להיראות סגור/שולם (למשל אחרי שסומן בעבר "שולם"). תאריך התשלום נשמר כתאריך צפוי.
-      if (patch.paymentStatus === PaymentStatus.NotPaid) {
-        patch.paidAmount = 0;
-      }
-    }
-
     setEvents(prev => prev.map(e => (e.id === id ? { ...e, ...patch } : e)));
-    cloudSync(() => eventsService.update(id, patch));
+    return saveToCloud('events', id, patch);
   };
   const deleteEvent = (id: string) => {
     recordDeletedIds('events', [id]);
+    pending.drop('events', id);
     setEvents(prev => prev.filter(e => e.id !== id));
     cloudSync(() => eventsService.delete(id));
   };
@@ -873,7 +903,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const updateCustomer = (id: string, updates: Partial<Customer>) => {
     setCustomers(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
-    cloudSync(() => customersService.update(id, updates));
+    void saveToCloud('customers', id, updates);
   };
   const getCustomerById = (id: string) => customers.find(c => c.id === id);
   const addLead = (lead: Lead) => {
@@ -885,12 +915,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateLeadStatus = (id: string, status: LeadStatus) => {
     const patch = { status, lastUpdatedAt: new Date().toISOString() };
     setLeads(prev => prev.map(l => l.id === id ? { ...l, ...patch } : l));
-    cloudSync(() => leadsService.update(id, patch));
+    void saveToCloud('leads', id, patch);
   };
   const updateLead = (id: string, updates: Partial<Lead>) => {
     const patch = { ...updates, lastUpdatedAt: new Date().toISOString() };
     setLeads(prev => prev.map(l => l.id === id ? { ...l, ...patch } : l));
-    cloudSync(() => leadsService.update(id, patch));
+    void saveToCloud('leads', id, patch);
   };
 
   /** מוחק לידים לפי מזהה או התאמת טלפון/מייל/שם */
@@ -1002,23 +1032,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addActivity('system', `משימה ${updates.isCompleted ? 'הושלמה' : 'בוטלה'}: ${task.title}`);
     }
     setTasks(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
-    cloudSync(() => tasksService.update(id, updates));
+    void saveToCloud('tasks', id, updates);
   };
   const toggleTask = (id: string) => {
+    const completion: Partial<Task> = {};
     const task = tasks.find(t => t.id === id);
     if (task) {
       const newIsCompleted = !task.isCompleted;
+      Object.assign(completion, newIsCompleted ? { completedDate: new Date().toISOString(), deskStatus: null } : {});
       addActivity('system', `משימה ${newIsCompleted ? 'הושלמה' : 'בוטלה'}: ${task.title}`);
-      cloudSync(() => tasksService.update(id, { isCompleted: newIsCompleted, progress: newIsCompleted ? 100 : 0 }));
+      void saveToCloud('tasks', id, { isCompleted: newIsCompleted, progress: newIsCompleted ? 100 : 0, ...completion });
     }
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, isCompleted: !t.isCompleted, progress: !t.isCompleted ? 100 : 0 } : t));
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, isCompleted: !t.isCompleted, progress: !t.isCompleted ? 100 : 0, ...completion } : t));
   };
   const updateTaskProgress = (id: string, progress: number) => {
     setTasks(prev => prev.map(t => t.id === id ? { ...t, progress, isCompleted: progress === 100 } : t));
-    cloudSync(() => tasksService.update(id, { progress, isCompleted: progress === 100 }));
+    void saveToCloud('tasks', id, { progress, isCompleted: progress === 100 });
   };
   const deleteTask = (id: string) => {
     recordDeletedIds('tasks', [id]);
+    pending.drop('tasks', id);
     setTasks(prev => prev.filter(t => t.id !== id));
     cloudSync(() => tasksService.delete(id));
   };
@@ -1048,7 +1081,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, email: toEmail, url: bookUrl };
   };
   const reloadFromCloud = async () => {
-    await pullCloudAsSourceOfTruth(dataRef.current);
+    await pullCloudAsSourceOfTruth();
+  };
+
+  const unsavedCount = failedWrites + (Object.values(failedUploads) as number[]).reduce((sum, count) => sum + count, 0);
+  const retryUnsaved = async () => {
+    await pending.retryAll();
+    await reloadFromCloud().catch(() => setCloudSyncOk(false));
+  };
+  const discardUnsaved = async () => {
+    pending.discardFailed();
+    await reloadFromCloud().catch(() => setCloudSyncOk(false));
   };
 
   const syncRemoteBookings = async () => 0;
@@ -1431,7 +1474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addCustomer, updateCustomer, getCustomerById, addLead, updateLeadStatus, updateLead, convertLeadToCustomer, cleanupConvertedLeads, handlePublicBookingSubmit,
       sendBookingEmail, sendPortalEmail, sendEventUpdateEmail, approveBookingRequest, saveBookingRequestEdits, addTask, updateTask, toggleTask, updateTaskProgress, deleteTask, importEvents, applyPaymentDatesFromImport, importCustomers, importTasks, importTaskObjects, importLeads, kpis, integrations, toggleIntegration, syncRemoteBookings,
       addCustomForm, updateCustomForm, deleteCustomForm, getFormById, syncAllEventsWithCustomers, uploadAllToCloud, reloadFromCloud,
-      cloudSyncOk, lastCloudSyncAt, emails, emailsSyncing, syncGmail, replyToEmail, updateEmails, refreshEmails: loadEmails
+      cloudSyncOk, lastCloudSyncAt, unsavedCount, retryUnsaved, discardUnsaved, emails, emailsSyncing, syncGmail, replyToEmail, updateEmails, refreshEmails: loadEmails
     }}>
       {children}
     </AppContext.Provider>

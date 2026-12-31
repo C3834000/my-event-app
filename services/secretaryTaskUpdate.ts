@@ -47,3 +47,13 @@ export async function appendSecretaryTaskActivity(id: string, text: string, refr
   await refresh().catch(() => {});
   return entry;
 }
+
+export const NO_ANSWER_TEXT = 'אין מענה';
+export const noAnswerAttempts = (task: Task): TaskActivity[] =>
+  (Array.isArray(task.activityLog) ? task.activityLog : []).filter(entry => entry?.text === NO_ANSWER_TEXT).sort((a, b) => b.at.localeCompare(a.at));
+
+/** מתעד ניסיון שלא נענה ומעביר את המשימה לקטגוריית "אין מענה". מועד היעד המקורי נשמר. */
+export async function markTaskNoAnswer(id: string, refresh: () => Promise<void>): Promise<void> {
+  await saveSecretaryTask(id, { deskStatus: 'no_answer' }, async () => {});
+  await appendSecretaryTaskActivity(id, NO_ANSWER_TEXT, refresh);
+}
