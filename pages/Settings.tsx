@@ -1,10 +1,13 @@
 
 import React, { useState, useRef } from 'react';
+import { getCalendarKey } from '../services/session';
 import { useApp } from '../context/AppContext';
 import { Save, Bell, Globe, Shield, CreditCard, Mail, User, Building, Check, AlertCircle, Loader2, Calendar, MessageCircle, Upload, FileSpreadsheet, Database, Info, ShieldCheck, RefreshCw, MonitorPlay, FileText } from 'lucide-react';
 import { pingGreenInvoice } from '../services/greenInvoice';
 
 const Settings: React.FC = () => {
+  // המפתח שבכתובת נותן את פרטי האירועים; אין לשתף אותה
+  const calendarUrl = `https://myecrm2026.netlify.app/api/calendar.ics?key=${getCalendarKey()}`;
   const { settings, updateSettings, integrations, toggleIntegration, userEmail, syncAllEventsWithCustomers } = useApp();
   const [activeTab, setActiveTab] = useState('general');
   const [isLoading, setIsLoading] = useState(false);
@@ -176,12 +179,12 @@ const Settings: React.FC = () => {
                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 mb-4">
                   <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">כתובת הפיד</div>
                   <code className="block text-xs sm:text-sm font-mono text-slate-800 break-all select-all">
-                    https://myecrm2026.netlify.app/api/calendar.ics
+                    {calendarUrl}
                   </code>
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText('https://myecrm2026.netlify.app/api/calendar.ics');
+                      navigator.clipboard.writeText(calendarUrl);
                       alert('הכתובת הועתקה');
                     }}
                     className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700"

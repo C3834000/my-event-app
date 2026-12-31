@@ -2,6 +2,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { AppEvent, Customer, Lead, Task, EventStatus, PaymentStatus, EventType, TaskPriority, LeadStatus, CustomForm, FormField, TaskCategory, PaymentMethod, Email } from '../types';
 import { mockCustomers, mockEvents, mockLeads, mockTasks } from '../services/mockData';
+import { hasSession, onSessionChange } from '../services/session';
+import { submitPublicBooking } from '../services/publicBooking';
 import { sendEmail, formatSendEmailError, syncGmailNow, sendGmailReply, ReplyEmailParams, GmailSyncResult } from '../services/emailService';
 import {
   customersService,
@@ -17,7 +19,7 @@ import { buildPaymentDateUpdates } from '../services/paymentDateImport';
 import { currentYearKey, eventYearKey, incomeDateKey, parseEventDateKey, todayDateKey, numMoney, isPaidForKpi, excludeEventFromKpis } from '../services/eventKpi';
 import { resolvePaymentPatch } from '../services/eventPayment';
 import { PendingWrites, type WriteKind } from '../services/pendingWrites';
-import { approveBooking, bookingEmail, saveBookingEdits, type ApprovalResult } from '../services/bookingApproval';
+import { approveBooking, saveBookingEdits, type ApprovalResult } from '../services/bookingApproval';
 
 /** נרמול ערכים מיובאים / ישנים כדי שיופיעו בלוח ובסינונים */
 function normalizeEventRecord<T extends { status?: string; paymentStatus?: string }>(ev: T): T {
@@ -441,7 +443,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err) {
       setCloudSyncOk(false);
       console.warn('☁️ שגיאה בטעינה מהענן, ממשיך עם מטמון מקומי:', (err as Error).message);
-      if (!savedData) {
+      // נתוני הדגמה בפיתוח בלבד: באתר החי הם היו עולים לענן כרשומות אמיתיות
+      if (!savedData && import.meta.env.DEV) {
         setEvents(mockEvents);
         setCustomers(mockCustomers);
         setLeads(mockLeads);
@@ -450,16 +453,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // נתונים נטענים רק אחרי כניסה. מבקר בדף ציבורי לא מקבל ולא שומר דבר.
+  const [signedIn, setSignedIn] = useState(hasSession);
+  useEffect(() => onSessionChange(() => setSignedIn(hasSession())), []);
   useEffect(() => {
-    void loadFromStorage();
-  }, []);
+    if (!signedIn) return;
+    if (!isLoaded) { void loadFromStorage(); return; }
+    void pending.retryAll();
+    void pullCloudAsSourceOfTruth().catch(() => setCloudSyncOk(false));
+  }, [signedIn]);
 
   const dataRef = useRef({ events, customers, leads, tasks });
   dataRef.current = { events, customers, leads, tasks };
 
   // סנכרון מהענן כל 20 שניות — הענן תמיד מקור האמת (לא בדפי פורטל ציבוריים)
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!isLoaded || !signedIn) return;
     const isPublicPage = () => {
       const h = window.location.hash;
       return h.startsWith('#/book') || h.startsWith('#/portal') || h.startsWith('#/add-event');
@@ -483,7 +492,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const onOnline = () => void syncFromCloud();
     window.addEventListener('online', onOnline);
     return () => { clearInterval(interval); window.removeEventListener('online', onOnline); };
-  }, [isLoaded]);
+  }, [isLoaded, signedIn]);
 
   useEffect(() => {
     if (isLoaded) {
@@ -576,132 +585,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const handlePublicBookingSubmit = async (data: any, leadId?: string, customerId?: string) => {
     if (!String(data.email || '').trim()) throw new Error('יש להזין כתובת דוא״ל כדי לקבל את אישור הבקשה והאירוע.');
 
-    // =========================================================================
-    // הגנה מפני כפילויות (מונע מקרים כמו "גלים תיירות 3311 אירועים"):
-    // 1) אם כבר קיים אירוע עם אותו טלפון + תאריך + שעת התחלה → מחזירים אותו
-    // 2) אם אותו טלפון שלח טופס בדקה האחרונה → דחייה (anti-spam / double-click)
-    // =========================================================================
-    const normPhone = String(data.phone || '').replace(/[^0-9]/g, '');
-    const dateKey = data.date || new Date().toISOString().split('T')[0];
-    const startKey = data.startTime || '10:00';
-
-    if (normPhone) {
-      // 1) כפילות תוכן: אותו טלפון + אותו תאריך + אותה שעת התחלה
-      const dup = events.find(e =>
-        String(e.phone || '').replace(/[^0-9]/g, '') === normPhone &&
-        e.date === dateKey &&
-        (e.startTime || '10:00') === startKey
-      );
-      if (dup) {
-        console.warn('🛑 כפילות זוהתה — מחזיר את האירוע הקיים במקום ליצור חדש:', dup.id);
-        addActivity('system', `נחסמה כפילות הזמנה מהפורטל (טלפון ${normPhone} בתאריך ${dateKey}) — האירוע הקיים: ${dup.id}`);
-        return { eventId: dup.id, customerId: dup.customerId, emailSent: false, duplicate: true };
-      }
-
-      // 2) הגנת קצב: אותו טלפון לא יכול לשלוח שוב תוך 60 שניות
-      try {
-        const RATE_KEY = 'ME_CFM_BOOKING_RATE_V1';
-        const rateRaw = localStorage.getItem(RATE_KEY);
-        const rate: Record<string, number> = rateRaw ? JSON.parse(rateRaw) : {};
-        const now = Date.now();
-        const last = rate[normPhone] || 0;
-        if (now - last < 60_000) {
-          console.warn('🛑 הגנת קצב: שליחה כפולה תוך פחות מדקה — נדחה');
-          throw new Error('כבר שלחתם הזמנה לפני רגע. אנא המתינו דקה ונסו שוב אם צריך.');
-        }
-        rate[normPhone] = now;
-        // ניקוי ערכים ישנים (>24 שעות)
-        for (const k of Object.keys(rate)) {
-          if (now - rate[k] > 24 * 60 * 60 * 1000) delete rate[k];
-        }
-        localStorage.setItem(RATE_KEY, JSON.stringify(rate));
-      } catch (e) {
-        if (e instanceof Error && e.message.includes('המתינו')) throw e;
-        // localStorage לא זמין — ממשיכים בלי הגנת קצב
-      }
+    // השרת בודק כפילות, מאתר או יוצר לקוח, שומר ושולח את המיילים. כאן רק הגנה מלחיצה כפולה.
+    const normPhone = normalizePhoneKey(data.phone);
+    const RATE_KEY = 'ME_CFM_BOOKING_RATE_V1';
+    let rate: Record<string, number> = {};
+    try { rate = JSON.parse(localStorage.getItem(RATE_KEY) || '{}') || {}; } catch { /* אחסון חסום */ }
+    if (Date.now() - (rate[normPhone] || 0) < 60_000) {
+      throw new Error('כבר שלחתם הזמנה לפני רגע. אנא המתינו דקה ונסו שוב אם צריך.');
     }
 
-    let finalCustomerId = customerId;
-    // יצירת / איתור לקוח גם כשמגיעים מליד (leadId) — כדי שההזמנה תהפוך ללקוח והליד יימחק
-    if (!finalCustomerId && data.name && data.phone) {
-      const existingCustomer = customers.find(c =>
-        normalizePhoneKey(c.phone) === normPhone && normPhone.length >= 9
-      );
-      if (existingCustomer) {
-        finalCustomerId = existingCustomer.id;
-        console.log('♻️ נמצא לקוח קיים לפי טלפון — לא נוצר חדש:', existingCustomer.id);
-      } else {
-        const newCustomer: Customer = {
-          id: `c_${Date.now()}`,
-          name: data.name,
-          phone: data.phone,
-          email: data.email || '',
-          notes: leadId ? `הגיע מליד ${leadId}` : undefined,
-        };
-        await customersService.create(newCustomer);
-        finalCustomerId = newCustomer.id;
-        setCustomers((prev) => [newCustomer, ...prev]);
-        console.log('👤 לקוח חדש נוצר בענן:', newCustomer);
-      }
-    }
-
-    const newEventId = `e_${Date.now()}`;
-    const event: AppEvent = {
-      id: newEventId,
-      customerId: finalCustomerId || '',
-      /* כותרת נקייה — בלי "הזמנה מפורטל" שמבלבל בכרטיס ובמיילים */
-      title: `אירוע – ${data.name || 'לקוח'}`,
-      externalId: `H-${newEventId.replace(/^e_/, '')}`,
-      date: data.date || new Date().toISOString().split('T')[0],
-      startTime: data.startTime || '10:00',
-      endTime: data.endTime || '11:30',
-      amount: Number(data.amount || 0),
-      paidAmount: 0,
-      status: EventStatus.PendingApproval,
-      paymentStatus: PaymentStatus.NotPaid,
-      eventType: data.eventType || EventType.ClickersProgram,
-      location: data.location || '',
-      tag: finalCustomerId ? 'קליכיף' : 'לבדיקה',
-      phone: data.phone || '',
-      email: data.email || '',
-      clickersNeeded: Number(data.clickersNeeded || 0),
-      notes: data.notes || '',
-      hebrewDate: data.hebrewDate || '',
-      paymentDate: data.paymentDate || '',
-      invoiceName: data.invoiceName || '',
-      paymentMethod: data.paymentMethod || undefined,
-      termsAccepted: true,
-    };
-
-    await eventsService.create(event);
-    console.log('📅 אירוע נשמר בענן:', event.id);
-    setEvents((prev) => [event, ...prev]);
-    addActivity('system', `הזמנה חדשה התקבלה מהפורטל - ${data.name}`);
-    
-    const receipt = await sendEmail(bookingEmail(event, 'received', settings));
-    if (receipt.success) addActivity('email', `אישור קבלת בקשה נשלח ללקוח: ${event.email}`);
-    else addActivity('email', `שליחת אישור קבלת בקשה נכשלה: ${formatSendEmailError(receipt.error, receipt.hint)}`);
-
-    const adminEmail = userEmail || 'c3834000@gmail.com';
-    await sendEmail({
-      to: adminEmail,
-      subject: `בקשת הזמנת אירוע ממתינה לאישור - ${data.name || 'לקוח'}`,
-      text: `התקבלה בקשה חדשה להזמנת אירוע.\n\nשם: ${data.name || '-'}\nטלפון: ${event.phone || '-'}\nמייל: ${event.email || '-'}\nתאריך: ${event.date}\nשעות: ${event.startTime} - ${event.endTime}\nמיקום: ${event.location || '-'}\nסוג: ${event.eventType}\nמשתתפים: ${event.clickersNeeded}\nסכום: ${event.amount} ₪\nהערות: ${event.notes || '-'}\n\n${receipt.success ? 'אישור קבלת הבקשה נשלח למבקש.' : 'שליחת אישור קבלת הבקשה נכשלה.'}\nלבדיקה ואישור בשולחן המזכירה: https://myecrm2026.netlify.app/#/desk`,
-    });
-
-    // אחרי הזמנה — מוחקים לידים תואמים (לפי leadId / טלפון / מייל / שם)
-    try {
-      await removeLeadsMatchingContact({
-        leadId,
-        phone: data.phone,
-        email: data.email,
-        name: data.name,
-      });
-    } catch (e) {
-      console.warn('ניקוי לידים אחרי הזמנה נכשל:', e);
-    }
-
-    return { eventId: event.id, customerId: finalCustomerId || '', emailSent: receipt.success, duplicate: false };
+    const result = await submitPublicBooking(data, leadId, customerId);
+    try { localStorage.setItem(RATE_KEY, JSON.stringify({ [normPhone]: Date.now() })); } catch { /* אחסון חסום */ }
+    return result;
   };
 
   const approveBookingRequest = async (event: AppEvent): Promise<ApprovalResult> => {
@@ -921,41 +816,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const patch = { ...updates, lastUpdatedAt: new Date().toISOString() };
     setLeads(prev => prev.map(l => l.id === id ? { ...l, ...patch } : l));
     void saveToCloud('leads', id, patch);
-  };
-
-  /** מוחק לידים לפי מזהה או התאמת טלפון/מייל/שם */
-  const removeLeadsMatchingContact = async (opts: {
-    leadId?: string;
-    phone?: string;
-    email?: string;
-    name?: string;
-  }): Promise<number> => {
-    const p = normalizePhoneKey(opts.phone);
-    const em = normalizeEmailKey(opts.email);
-    const n = normalizeNameKey(opts.name);
-    const ids = new Set<string>();
-    if (opts.leadId) ids.add(opts.leadId);
-    for (const l of leads) {
-      if (opts.leadId && l.id === opts.leadId) {
-        ids.add(l.id);
-        continue;
-      }
-      const lp = normalizePhoneKey(l.phone);
-      const le = normalizeEmailKey(l.email);
-      const ln = normalizeNameKey(l.name);
-      if (p && lp && p === lp) ids.add(l.id);
-      else if (em && le && em === le) ids.add(l.id);
-      else if (n && ln && n === ln && n.length >= 2) ids.add(l.id);
-    }
-    if (ids.size === 0) return 0;
-    recordDeletedIds('leads', Array.from(ids));
-    setLeads(prev => prev.filter(l => !ids.has(l.id)));
-    await Promise.all(
-      Array.from(ids).map((id) =>
-        leadsService.delete(id).catch((err) => console.warn('מחיקת ליד נכשלה:', id, err))
-      )
-    );
-    return ids.size;
   };
 
   /** לידים שהפכו ללקוחות או שכבר יש להם הזמנה — נמחקים מהלוח */
@@ -1421,8 +1281,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
-    loadEmails();
-  }, []);
+    if (signedIn) void loadEmails();
+  }, [signedIn]);
 
   const syncGmail = async (): Promise<GmailSyncResult> => {
     setEmailsSyncing(true);

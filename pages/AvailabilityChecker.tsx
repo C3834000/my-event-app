@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Calendar, Clock, Users, Search, Sparkles, AlertCircle, Loader2, Tag, ShieldCheck, Car } from 'lucide-react';
-import { eventsService } from '../services/supabase';
+import { getPublicAvailability } from '../services/publicBooking';
 import { AppContext } from '../context/AppContext';
 import { EventType } from '../types';
 import type { AppEvent } from '../types';
@@ -141,7 +141,7 @@ const AvailabilityChecker: React.FC = () => {
       setLoading(true);
       setLoadError(null);
       try {
-        const list = await eventsService.getAll();
+        const list = await getPublicAvailability();
         if (!cancelled) setCloudEvents(Array.isArray(list) ? list : []);
       } catch (e: any) {
         if (!cancelled) setLoadError(e?.message || 'שגיאה בטעינת היומן');

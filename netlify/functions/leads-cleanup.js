@@ -30,7 +30,7 @@ export default async (request) => {
   }
 
   const url = process.env.VITE_SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
     return new Response(JSON.stringify({ ok: false, error: 'env' }), { status: 503 });
   }

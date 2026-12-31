@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
+import { getPublicContact, type PublicContact } from '../services/publicBooking';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Send, Sparkles, ShieldCheck, Heart, Mail, Check, AlertTriangle, X, FileText, Calendar, Clock, MapPin, CreditCard, User } from 'lucide-react';
 
@@ -36,7 +37,7 @@ const TERMS_TEXT = `אישור תנאי הזמנה
 const PAYMENT_DATE_NOTE = 'ככלל התשלום לפני האירוע. אם נדרש תיאום אחר, יש לציין כאן תאריך תשלום מוסכם וברור.';
 
 const BookingForm: React.FC = () => {
-  const { handlePublicBookingSubmit, leads, customers, customForms } = useApp();
+  const { handlePublicBookingSubmit, customForms } = useApp();
   const [searchParams] = useSearchParams();
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [receiptSent, setReceiptSent] = useState(false);
@@ -74,6 +75,15 @@ const BookingForm: React.FC = () => {
   }, [formConfig]);
 
   const [formData, setFormData] = useState<Record<string, any>>({});
+  const [source, setSource] = useState<PublicContact | null>(null);
+
+  useEffect(() => {
+    if (!leadId && !customerId) return;
+    let cancelled = false;
+    // כשל כאן רק משאיר את הטופס ריק למילוי ידני
+    getPublicContact({ leadId, customerId }).then(r => { if (!cancelled) setSource(r.contact); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [leadId, customerId]);
 
   useEffect(() => {
     if (formConfig) {
@@ -81,13 +91,10 @@ const BookingForm: React.FC = () => {
       bookingFields.forEach(f => {
         initial[f.id] = '';
       });
-      const lead = leadId ? leads.find(l => l.id === leadId) : null;
-      const customer = customerId ? customers.find(c => c.id === customerId) : null;
-      const source = lead || customer;
       if (source) {
         bookingFields.forEach(f => {
             if (f.mapping === 'name') initial[f.id] = source.name;
-            if (f.mapping === 'invoiceName') initial[f.id] = 'companyName' in source ? source.companyName || '' : '';
+            if (f.mapping === 'invoiceName') initial[f.id] = source.companyName;
             if (f.mapping === 'phone') initial[f.id] = source.phone;
             if (f.mapping === 'email') initial[f.id] = source.email || '';
         });
@@ -121,9 +128,10 @@ const BookingForm: React.FC = () => {
         const nf = bookingFields.find(f => f.mapping === 'clickersNeeded');
         if (nf) initial[nf.id] = prefParticipants;
       }
-      setFormData(initial);
+      // הפרטים מהקישור האישי מגיעים רגע אחרי הטופס — לא דורסים מה שכבר הוקלד
+      setFormData(prev => ({ ...initial, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== '' && v !== undefined)) }));
     }
-  }, [bookingFields, formConfig, leads, customers, leadId, customerId, prefDate, prefTime, prefParticipants, quikhivEmail]);
+  }, [bookingFields, formConfig, source, prefDate, prefTime, prefParticipants, quikhivEmail]);
 
   const handleInputChange = (fieldId: string, mapping: string | undefined, value: any) => {
     setFormData(prev => {

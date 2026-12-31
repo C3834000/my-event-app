@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { authFetch } from './session';
 import type { Customer, AppEvent, Lead, Task, CustomForm, Email, EmailPrefs } from '../types';
 
 // In development, call the local Express server on port 4000.
@@ -30,7 +31,7 @@ async function dbRequest(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DB_FETCH_MS);
   try {
-    const response = await fetch(DB_URL, {
+    const response = await authFetch(DB_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, table, ...options }),

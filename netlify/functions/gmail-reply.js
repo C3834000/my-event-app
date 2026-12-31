@@ -1,8 +1,9 @@
+import { denyUnlessAdmin } from './lib/adminSession.mjs';
 import { sendGmailReply } from './lib/gmailLogic.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Content-Type': 'application/json; charset=utf-8',
 };
@@ -12,6 +13,9 @@ export const handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, headers: CORS, body: JSON.stringify({ ok: false, error: 'Method not allowed' }) };
   }
+
+  const denied = denyUnlessAdmin(event, CORS);
+  if (denied) return denied;
 
   let body;
   try {

@@ -70,7 +70,8 @@ const DOCS_KEY_STORAGE = 'ME_CFM_DOCS_API_KEY';
  */
 export const getDocsApiKey = (): string => {
   try {
-    const injected = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_DOCS_API_KEY;
+    // גישה למשתנה אחד בשמו: גישה לכל env הייתה מכניסה את כל משתני VITE_ לקוד האתר
+    const injected = import.meta.env.VITE_DOCS_API_KEY as string | undefined;
     return injected || localStorage.getItem(DOCS_KEY_STORAGE) || '';
   } catch { return ''; }
 };

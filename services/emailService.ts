@@ -3,6 +3,8 @@
  * השרת חייב לרוץ (npm run dev:server או node server/index.js) והגדרת SMTP ב-server/.env
  */
 
+import { authFetch } from './session';
+
 /** הודעה למשתמש אחרי כשל שליחה (כולל רמז כשנכשל אימות SMTP) */
 export function formatSendEmailError(error?: string, hint?: string): string {
   const base = (error && error.trim()) || 'שליחת המייל נכשלה';
@@ -36,7 +38,7 @@ export async function sendEmail(params: SendEmailParams): Promise<{ success: boo
     const isProduction = typeof window !== 'undefined' && window.location.hostname !== 'localhost';
     const url = isProduction ? '/.netlify/functions/send-email' : 'http://localhost:4000/api/send-email';
     
-    const res = await fetch(url, {
+    const res = await authFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -93,7 +95,7 @@ export async function syncGmailNow(): Promise<GmailSyncResult> {
     const url = isProduction
       ? '/.netlify/functions/gmail-sync-now-background'
       : 'http://localhost:4000/api/gmail-sync-now';
-    const res = await fetch(url, { method: 'POST' });
+    const res = await authFetch(url, { method: 'POST' });
     if (res.status === 202) return { ok: true, started: true };
     const data = await res.json().catch(() => ({}));
     return {
@@ -134,7 +136,7 @@ export async function sendGmailReply(
   params: ReplyEmailParams
 ): Promise<{ ok: boolean; email?: any; error?: string; hint?: string }> {
   try {
-    const res = await fetch(apiUrl('gmail-reply'), {
+    const res = await authFetch(apiUrl('gmail-reply'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...params, to: sanitizeEmailAddress(params.to) }),

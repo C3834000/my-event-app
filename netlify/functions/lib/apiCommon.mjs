@@ -1,5 +1,5 @@
-import { createClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { getServerSupabase } from './adminSession.mjs';
 
 const MCP_AUDIENCE = 'https://myecrm2026.netlify.app/mcp';
 const MCP_ISSUER = 'https://myecrm2026.netlify.app';
@@ -130,10 +130,7 @@ export function authorize(event) {
 }
 
 export function getSupabase() {
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
+  return getServerSupabase();
 }
 
 export function toCamel(obj) {

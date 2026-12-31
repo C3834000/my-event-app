@@ -114,7 +114,7 @@ function buildReminderHtml(event, settings) {
 
 export default async () => {
   const url = process.env.VITE_SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
     console.error('[event-reminders] missing Supabase env');
     return new Response(JSON.stringify({ ok: false, error: 'supabase env' }), { status: 503 });

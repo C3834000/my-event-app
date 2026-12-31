@@ -1,14 +1,13 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import UnsavedBanner from './UnsavedBanner';
 import { useCategoryCloudSync } from '../data/taskCategories';
+import { hasSession, onSessionChange, startSession } from '../services/session';
 import { Menu, Lock, X } from 'lucide-react';
 
-const AUTH_KEY = 'crm_admin_auth';
-
-const LoginScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => {
+const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,9 +23,8 @@ const LoginScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => {
         body: JSON.stringify({ password }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
-        sessionStorage.setItem(AUTH_KEY, 'true');
-        onLogin();
+      if (res.ok && data.token) {
+        startSession(data.token, data.calendarKey);
         return;
       }
       setError(res.status === 503 ? 'הכניסה לא הוגדרה בשרת' : 'סיסמה שגויה');
@@ -72,14 +70,13 @@ const Layout: React.FC = () => {
   const fullBleed = pathname === '/tasks';
   const fixedDesk = pathname === '/desk';
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    sessionStorage.getItem(AUTH_KEY) === 'true'
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(hasSession);
+  useEffect(() => onSessionChange(() => setIsAuthenticated(hasSession())), []);
   // קטגוריות המשימות מתעדכנות מהענן בכל דף (גם בלוח האירועים)
   useCategoryCloudSync(isAuthenticated);
 
   if (!isAuthenticated) {
-    return <LoginScreen onLogin={() => setIsAuthenticated(true)} />;
+    return <LoginScreen />;
   }
 
   return (

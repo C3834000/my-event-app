@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { calendarKey, issueAdminToken, sameSecret } from './lib/adminSession.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -7,12 +7,6 @@ const CORS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store',
 };
-
-function sameSecret(left, right) {
-  const a = createHash('sha256').update(String(left), 'utf8').digest();
-  const b = createHash('sha256').update(String(right), 'utf8').digest();
-  return timingSafeEqual(a, b);
-}
 
 /** משווה את הסיסמה למשתנה הסביבה ADMIN_PASSWORD. הסיסמה לא נשמרת בקוד. */
 export const handler = async (event) => {
@@ -39,10 +33,14 @@ export const handler = async (event) => {
     password = '';
   }
 
-  const ok = sameSecret(password, expected);
-  return {
-    statusCode: ok ? 200 : 401,
-    headers: CORS,
-    body: JSON.stringify({ ok }),
-  };
+  if (!sameSecret(password, expected)) {
+    await new Promise((resolve) => setTimeout(resolve, 1000)); // מאט ניחוש סיסמאות
+    return { statusCode: 401, headers: CORS, body: JSON.stringify({ ok: false }) };
+  }
+
+  const token = issueAdminToken();
+  if (!token) {
+    return { statusCode: 503, headers: CORS, body: JSON.stringify({ ok: false, error: 'SUPABASE_SERVICE_ROLE_KEY is not configured' }) };
+  }
+  return { statusCode: 200, headers: CORS, body: JSON.stringify({ ok: true, token, calendarKey: calendarKey() }) };
 };

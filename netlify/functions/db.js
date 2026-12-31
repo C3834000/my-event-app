@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { denyUnlessAdmin, getServerSupabase } from './lib/adminSession.mjs';
 
 const DATE_FIELDS = new Set(['due_date', 'completed_date', 'reminder_date', 'reminder_date_time', 'follow_up_date', 'follow_up_reminder', 'payment_date', 'last_updated_at', 'reminder_sent_at', 'pickup_confirmed_at', 'focus_date']);
 const NUM_FIELDS = new Set(['amount', 'paid_amount', 'potential_revenue', 'estimated_time_min', 'progress', 'priority', 'clickers_needed', 'waiting_days', 'ease_of_execution', 'gi_doc_number', 'gi_doc_type']);
@@ -28,6 +28,9 @@ const TASKS_PAYLOAD_KEYS = new Set([
   'notes', 'helper', 'subTasks', 'eventId', 'activityLog', 'emailThreadId',
   'assignee', 'doneNote', 'deskStatus',
 ]);
+
+/** הטבלאות שהמסכים צריכים; כל שם אחר נדחה */
+const ALLOWED_TABLES = new Set(['customers', 'events', 'leads', 'tasks', 'emails', 'email_prefs', 'custom_forms', 'settings']);
 
 const SYNCED_TABLES = new Set(['events', 'customers', 'leads', 'tasks']);
 
@@ -79,21 +82,21 @@ function toCamel(obj) {
 export const handler = async (event) => {
   const headers = {
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
 
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers, body: '' };
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) };
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+  const denied = denyUnlessAdmin(event, headers);
+  if (denied) return denied;
 
-  if (!supabaseUrl || !supabaseKey) {
+  const supabase = getServerSupabase();
+  if (!supabase) {
     return { statusCode: 503, headers, body: JSON.stringify({ error: 'Database not configured' }) };
   }
 
-  const supabase = createClient(supabaseUrl, supabaseKey);
   let body;
   try {
     body = JSON.parse(event.body || '{}');
@@ -104,6 +107,9 @@ export const handler = async (event) => {
 
   if (!table || !action) {
     return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing table or action' }) };
+  }
+  if (!ALLOWED_TABLES.has(table)) {
+    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Unknown table' }) };
   }
 
   try {

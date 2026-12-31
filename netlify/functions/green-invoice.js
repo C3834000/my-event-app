@@ -1,3 +1,5 @@
+import { denyUnlessAdmin } from './lib/adminSession.mjs';
+
 const DEFAULT_BASE = 'https://api.greeninvoice.co.il/api/v1';
 const DEFAULT_AUTH = 'https://api.morning.co';
 const SANDBOX_AUTH = 'https://api.sandbox.morning.dev';
@@ -497,7 +499,7 @@ async function handleBody(body, env) {
 export const handler = async (event) => {
   const headers = {
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
 
@@ -505,6 +507,9 @@ export const handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, headers, body: JSON.stringify({ success: false, error: 'Method not allowed' }) };
   }
+
+  const denied = denyUnlessAdmin(event, headers);
+  if (denied) return denied;
 
   let body;
   try {

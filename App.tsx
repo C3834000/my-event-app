@@ -39,12 +39,12 @@ const App: React.FC = () => {
             <Route path="documents" element={<DocumentsBoard />} />
             <Route path="forms" element={<FormsManagement />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="add-event" element={<AddEventFromEmail />} />
           </Route>
           {/* Public Routes */}
           <Route path="/book" element={<BookingForm />} />
           <Route path="/check-availability" element={<AvailabilityChecker />} />
           <Route path="/portal/:id" element={<ClientJourneyPortal />} />
-          <Route path="/add-event" element={<AddEventFromEmail />} />
           <Route path="/klik4you" element={<Klik4YouInfo />} />
         </Routes>
       </HashRouter>

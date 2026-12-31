@@ -1,7 +1,7 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { useApp } from '../context/AppContext';
+import { getPublicContact, type PublicContactResult } from '../services/publicBooking';
 import {
   Download, PlayCircle, Sparkles, ChevronDown, ExternalLink, BookOpen, MapPin, ChevronUp,
   AlertTriangle, CalendarCheck, HelpCircle, FileText, FileSpreadsheet, Image, List, BarChart2, MessageCircle, Mail, Phone,
@@ -96,26 +96,25 @@ const PICKUP_LOCATIONS = [
 const ClientJourneyPortal: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const { leads, customers, settings } = useApp();
+  const [portal, setPortal] = useState<PublicContactResult | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    getPublicContact({ leadId: id, customerId: id }).then(r => { if (!cancelled) setPortal(r); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [id]);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const stepFromUrl = searchParams.get('step');
   const [currentStep, setCurrentStep] = useState(stepFromUrl ? parseInt(stepFromUrl) : 0);
 
-  const displayName = useMemo(() => {
-    const lead = leads.find(l => l.id === id);
-    if (lead) return lead.name;
-    const customer = customers.find(c => c.id === id);
-    if (customer) return customer.name;
-    return 'לקוח יקר';
-  }, [id, leads, customers]);
+  const displayName = portal?.contact?.name || 'לקוח יקר';
 
   /** קישורי הזמנה ובדיקת זמינות – leadId או customerId לפי מה שקיים במערכת */
   const portalIdQuery = useMemo(() => {
     if (!id) return '';
-    if (leads.some(l => l.id === id)) return `leadId=${encodeURIComponent(id)}`;
-    if (customers.some(c => c.id === id)) return `customerId=${encodeURIComponent(id)}`;
+    if (portal?.contact?.kind === 'customer') return `customerId=${encodeURIComponent(id)}`;
     return `leadId=${encodeURIComponent(id)}`;
-  }, [id, leads, customers]);
+  }, [id, portal]);
 
   const steps = [
     { label: 'הזמנת אירוע', icon: CalendarCheck, color: 'from-blue-400 to-blue-600' },
@@ -124,7 +123,7 @@ const ClientJourneyPortal: React.FC = () => {
     { label: 'איסוף הקליקרים', icon: MapPin, color: 'from-orange-400 to-orange-600' },
   ];
 
-  const videoUrl = settings.portalVideoUrl || PORTAL_VIDEO_URL;
+  const videoUrl = portal?.portalVideoUrl || PORTAL_VIDEO_URL;
   const [mascotVisible, setMascotVisible] = useState(false);
 
   React.useEffect(() => {

@@ -1,3 +1,4 @@
+import { authFetch } from './session';
 import { PaymentMethod } from '../types';
 import type { AppEvent } from '../types';
 
@@ -86,7 +87,7 @@ export interface SearchGreenInvoiceDocumentsResult extends GreenInvoiceResult {
 }
 
 async function postGreenInvoice(body: Record<string, unknown>): Promise<GreenInvoiceResult> {
-  const res = await fetch(API_PATH, {
+  const res = await authFetch(API_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

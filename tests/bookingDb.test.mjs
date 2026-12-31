@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handler } from '../netlify/functions/db.js';
+import { issueAdminToken } from '../netlify/functions/lib/adminSession.mjs';
+
+process.env.ADMIN_PASSWORD = 'test-password';
+const headers = () => ({ authorization: `Bearer ${issueAdminToken()}` });
 
 test('מעבר סטטוס ועדכון הפרטים מבוצעים יחד ורק אם הסטטוס בענן תואם', async () => {
   const originalFetch = globalThis.fetch;
   const previousUrl = process.env.VITE_SUPABASE_URL;
-  const previousKey = process.env.VITE_SUPABASE_ANON_KEY;
+  const previousKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
-  process.env.VITE_SUPABASE_ANON_KEY = 'test-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
   const calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push({ url: new URL(String(url)), options });
@@ -18,6 +22,7 @@ test('מעבר סטטוס ועדכון הפרטים מבוצעים יחד ורק
   try {
     const response = await handler({
       httpMethod: 'POST',
+      headers: headers(),
       body: JSON.stringify({ table: 'events', action: 'transitionEventStatus', id: 'e_1', expectedStatus: 'בקשת הזמנה ממתינה לאישור', nextStatus: 'בקשת הזמנה ממתינה לאישור', data: { id: 'wrong', status: 'wrong', email: 'new@example.com', ignoredColumn: 'ignored' } }),
     });
     assert.equal(response.statusCode, 200);
@@ -30,16 +35,16 @@ test('מעבר סטטוס ועדכון הפרטים מבוצעים יחד ורק
   } finally {
     globalThis.fetch = originalFetch;
     if (previousUrl === undefined) delete process.env.VITE_SUPABASE_URL; else process.env.VITE_SUPABASE_URL = previousUrl;
-    if (previousKey === undefined) delete process.env.VITE_SUPABASE_ANON_KEY; else process.env.VITE_SUPABASE_ANON_KEY = previousKey;
+    if (previousKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = previousKey;
   }
 });
 
 test('כאשר הסטטוס כבר השתנה, השרת אינו יוצר או מעדכן אירוע חלופי', async () => {
   const originalFetch = globalThis.fetch;
   const previousUrl = process.env.VITE_SUPABASE_URL;
-  const previousKey = process.env.VITE_SUPABASE_ANON_KEY;
+  const previousKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
-  process.env.VITE_SUPABASE_ANON_KEY = 'test-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
@@ -48,13 +53,13 @@ test('כאשר הסטטוס כבר השתנה, השרת אינו יוצר או �
     });
   };
   try {
-    const response = await handler({ httpMethod: 'POST', body: JSON.stringify({ table: 'events', action: 'transitionEventStatus', id: 'e_1', expectedStatus: 'בקשת הזמנה ממתינה לאישור', nextStatus: 'שוריין' }) });
+    const response = await handler({ httpMethod: 'POST', headers: headers(), body: JSON.stringify({ table: 'events', action: 'transitionEventStatus', id: 'e_1', expectedStatus: 'בקשת הזמנה ממתינה לאישור', nextStatus: 'שוריין' }) });
     assert.equal(response.statusCode, 200);
     assert.equal(JSON.parse(response.body).data, null);
     assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousUrl === undefined) delete process.env.VITE_SUPABASE_URL; else process.env.VITE_SUPABASE_URL = previousUrl;
-    if (previousKey === undefined) delete process.env.VITE_SUPABASE_ANON_KEY; else process.env.VITE_SUPABASE_ANON_KEY = previousKey;
+    if (previousKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = previousKey;
   }
 });
