@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useSearchParams } from 'react-router-dom';
 import { eventForTask } from '../utils/eventTasks';
-import { AppEvent, Task, TaskCategory, TaskDeskStatus, TaskPriority, TaskFrequency } from '../types';
+import { AppEvent, Task, TaskCategory, TaskPriority, TaskFrequency } from '../types';
 import { Plus, X, Upload, Search, ChevronDown, ListTree, Tags, MousePointerClick, Lock, LockOpen } from 'lucide-react';
 import { parseCSV } from '../services/utils';
 import { buildTasksSeed } from '../data/tasksSeed';
@@ -19,7 +19,6 @@ import {
   topCategoryMeta,
   useCategoryConfig,
 } from '../data/taskCategories';
-import { NO_ANSWER_TEXT } from '../services/secretaryTaskUpdate';
 import CategoryManager from '../components/CategoryManager';
 import TaskRow from '../components/TaskRow';
 import TaskDetailsPanel from '../components/TaskDetailsPanel';
@@ -267,15 +266,8 @@ const useIsDesktop = () => {
   return desktop;
 };
 
-/** embedded: הלוח בתוך שולחן המזכירה — ממלא את הלשונית, ומתחיל במשימות של המזכירה */
-const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
-  const { tasks: allTasks, events, emails, updateEvent, addTask, updateTask, toggleTask, deleteTask, importTasks, importTaskObjects } = useApp();
-  const [mineOnly, setMineOnly] = useState(embedded);
-  // שיחות ללא מענה מופיעות בשולחן בלשונית נפרדת
-  const tasks = useMemo(
-    () => (embedded ? allTasks.filter((t) => (!mineOnly || t.assignee === 'מזכירה') && (t.deskStatus !== 'no_answer' || t.isCompleted)) : allTasks),
-    [allTasks, embedded, mineOnly],
-  );
+const TasksBoard: React.FC = () => {
+  const { tasks, events, emails, updateEvent, addTask, updateTask, toggleTask, deleteTask, importTasks, importTaskObjects } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** משימות שנוספו עכשיו נשארות גלויות גם כשהתצוגה («היום»/«השבוע») הייתה מסננת אותן */
@@ -394,10 +386,6 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     });
   }, [tasks, boardCategories, searchTerm, showHidden, view, todayKey, weekEndKey, justAdded]);
 
-  // במסך הקטן של השולחן קטגוריות ריקות רק דוחקות את המשימות למטה
-  const filledColumns = embedded ? columns.filter((col) => col.focus.length || col.rest.length) : columns;
-  const shownColumns = filledColumns.length ? filledColumns : columns;
-
   const focusStats = useMemo(() => {
     const all = tasks.filter((t) => isFocusToday(t, todayKey));
     const pills = topCategories.map((meta) => {
@@ -497,7 +485,6 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
       progress: 0,
       frequency: TaskFrequency.OneTime,
       subTasks: [],
-      ...(embedded && mineOnly ? { assignee: 'מזכירה' as const } : {}),
     });
   };
 
@@ -532,17 +519,6 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
 
   const openTask = (task: Task) => setSelectedId(task.id);
   const selectedTask = selectedId ? tasks.find((t) => t.id === selectedId) ?? null : null;
-  const setDeskStatus = (status: TaskDeskStatus) => {
-    if (!selectedTask) return;
-    if (status !== 'no_answer') {
-      updateTask(selectedTask.id, { deskStatus: selectedTask.deskStatus === status ? null : status });
-      return;
-    }
-    const attempt = { id: `a_${Date.now()}`, at: new Date().toISOString(), text: NO_ANSWER_TEXT };
-    updateTask(selectedTask.id, { deskStatus: status, assignee: 'מזכירה', activityLog: [...(selectedTask.activityLog || []), attempt] });
-    setSelectedId(null);
-    setToast('השיחה עברה ללשונית "אין מענה"');
-  };
   const selectedTop = selectedTask ? getTopCategory(selectedTask.category) : 'hidden';
   const selectedMeta = selectedTop === 'hidden' ? null : topCategoryMeta(selectedTop);
   const selectedEvent = selectedTask ? eventForTask(events, selectedTask) : undefined;
@@ -580,14 +556,6 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
       />
     );
 
-  const deskActions = selectedTask && !selectedTask.isCompleted && (
-    <div className="flex shrink-0 flex-wrap gap-2 text-sm font-bold">
-      <button type="button" onClick={() => setDeskStatus('no_answer')} className="rounded-lg bg-orange-100 px-3 py-1.5 text-orange-900">אין מענה</button>
-      <button type="button" aria-pressed={selectedTask.deskStatus === 'stuck'} onClick={() => setDeskStatus('stuck')} className={`rounded-lg px-3 py-1.5 ${selectedTask.deskStatus === 'stuck' ? 'bg-violet-700 text-white' : 'bg-violet-100 text-violet-900'}`}>ממתין למשה</button>
-      <button type="button" aria-pressed={selectedTask.deskStatus === 'partial'} onClick={() => setDeskStatus('partial')} className={`rounded-lg px-3 py-1.5 ${selectedTask.deskStatus === 'partial' ? 'bg-amber-600 text-white' : 'bg-amber-100 text-amber-900'}`}>בוצע חלקית</button>
-    </div>
-  );
-
   const applyCleanup = (ids: string[], action: 'done' | 'next' | 'archive' | 'delete') => {
     if (!ids.length) return;
     if (action === 'delete') {
@@ -618,7 +586,7 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   ];
 
   const tabBar = (fixed: boolean) => (
-    <div className={fixed ? 'fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 flex md:hidden' : `${embedded ? 'flex' : 'hidden md:flex'} gap-1`}>
+    <div className={fixed ? 'fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 flex md:hidden' : 'hidden md:flex gap-1'}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -637,8 +605,8 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   );
 
   return (
-    <div className={embedded ? 'h-full min-h-0 flex flex-col gap-2 dir-rtl' : 'w-full space-y-3 dir-rtl pb-36'}>
-      <div className={embedded ? 'hidden' : 'flex items-center justify-between gap-2'}>
+    <div className="w-full space-y-3 dir-rtl pb-36">
+      <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-black text-slate-800 truncate">{headerLine}</p>
         <div className="flex items-center gap-1 shrink-0">
           <input
@@ -691,19 +659,13 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        {embedded && (
-          <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 shrink-0">
-            <input type="checkbox" checked={!mineOnly} onChange={(e) => setMineOnly(!e.target.checked)} className="accent-slate-700" />
-            גם משימות של משה
-          </label>
-        )}
         <label className="flex items-center gap-1.5 text-xs font-bold text-slate-500 shrink-0">
           <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} className="accent-slate-700" />
           הצג מוסתרים
         </label>
       </div>
 
-      <div className={embedded ? 'hidden' : 'flex gap-1.5 overflow-x-auto flex-nowrap pb-1'}>
+      <div className="flex gap-1.5 overflow-x-auto flex-nowrap pb-1">
         {visibleTops.map((cat) => {
           const on = topFilter === cat.id;
           return (
@@ -774,8 +736,8 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
         </div>
       </div>
 
-      <div className={`md:grid md:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)] md:gap-3 min-w-0 ${embedded ? 'flex-1 min-h-0 overflow-y-auto md:overflow-hidden md:grid-rows-1' : 'md:items-start md:pl-9'}`}>
-        <div className={`flex flex-col gap-3 min-w-0 md:overflow-y-auto md:pl-1 ${embedded ? 'md:min-h-0' : 'md:max-h-[calc(100vh-180px)] md:min-h-[560px]'}`}>
+      <div className="md:grid md:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)] md:gap-3 md:items-start md:pl-9 min-w-0">
+        <div className="flex flex-col gap-3 min-w-0 md:max-h-[calc(100vh-180px)] md:min-h-[560px] md:overflow-y-auto md:pl-1">
           {archiveUnlocked && archiveOpen && (
             <div className="shrink-0 space-y-1">
               <div className="flex justify-end">
@@ -802,7 +764,7 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
               />
             </div>
           )}
-          {shownColumns.map((col) => (
+          {columns.map((col) => (
             <CategoryGroup
               key={col.meta.id}
               meta={col.meta}
@@ -823,10 +785,9 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             />
           ))}
         </div>
-        <aside className={`hidden min-w-0 ${embedded ? 'md:flex flex-col gap-2 min-h-0' : 'md:block sticky top-2 h-[calc(100vh-180px)] min-h-[600px]'}`}>
-          {embedded && isDesktop && deskActions}
+        <aside className="hidden md:block sticky top-2 h-[calc(100vh-180px)] min-h-[600px] min-w-0">
           {!isDesktop ? null : selectedTask ? (
-            embedded ? <div className="flex-1 min-h-0">{detailsPanel()}</div> : detailsPanel()
+            detailsPanel()
           ) : (
             <div className="h-full rounded-2xl border border-dashed border-slate-300 bg-white/60 flex flex-col items-center justify-center gap-2 text-slate-400">
               <MousePointerClick size={28} />
@@ -836,18 +797,18 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
         </aside>
       </div>
 
-      {selectedTask && !isDesktop && <div className="md:hidden fixed inset-0 z-[95] flex flex-col gap-2 bg-slate-100 p-2">{embedded && deskActions}<div className="flex-1 min-h-0">{detailsPanel(() => setSelectedId(null))}</div></div>}
+      {selectedTask && !isDesktop && <div className="md:hidden fixed inset-0 z-[95] bg-slate-100 p-2">{detailsPanel(() => setSelectedId(null))}</div>}
 
-      {!embedded && tabBar(true)}
+      {tabBar(true)}
 
-      {!embedded && <button
+      <button
         type="button"
         onClick={() => quickInputRef.current?.focus()}
         className="md:hidden fixed bottom-36 left-3 z-40 w-12 h-12 rounded-full bg-sky-600 text-white shadow-lg flex items-center justify-center"
         aria-label="משימה חדשה"
       >
         <Plus size={22} />
-      </button>}
+      </button>
 
       {passwordOpen && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4" dir="rtl">
@@ -894,7 +855,7 @@ const TasksBoard: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
         <CategoryManager tasks={tasks} updateTask={updateTask} onClose={() => setCategoriesOpen(false)} />
       )}
 
-      {!embedded && <MyDayDrawer tasks={tasks} todayKey={todayKey} onToggle={toggleTask} onOpen={openTask} onPinToday={pinToday} />}
+      <MyDayDrawer tasks={tasks} todayKey={todayKey} onToggle={toggleTask} onOpen={openTask} onPinToday={pinToday} />
 
       {toast && (
         <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[90] bg-slate-900 text-white text-sm font-bold px-4 py-2 rounded-full shadow-lg">

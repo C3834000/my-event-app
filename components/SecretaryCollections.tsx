@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CircleDollarSign, Mail, Phone, X } from 'lucide-react';
+import { Mail, Phone, Search, X } from 'lucide-react';
 import type { AppEvent, Customer, Task } from '../types';
 import { useApp } from '../context/AppContext';
 import { collectionTaskId, saveCollectionFollowUp } from '../services/secretaryCollections';
@@ -8,6 +8,7 @@ import { tasksService } from '../services/supabase';
 import { eventOpenAmount, excludeEventFromKpis, numMoney, parseEventDateKey } from '../services/eventKpi';
 import { isConfirmedBookingStatus } from '../services/bookingApproval';
 import SecretaryPayment from './SecretaryPayment';
+import { desk } from './secretaryStyle';
 import { addCalendarDays, localDateKey } from '../services/secretaryDesk';
 
 type View = 'debt' | 'future' | 'paid';
@@ -93,47 +94,61 @@ const SecretaryCollections: React.FC<{ debt: DebtItem[]; events: AppEvent[]; cus
     finally { setBusy(false); }
   };
 
-  return <section className="h-full min-h-0 flex flex-col" aria-labelledby="secretary-collections-heading">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0">
-      <h2 id="secretary-collections-heading" className="flex items-center gap-2 text-lg font-black text-slate-900"><CircleDollarSign size={20} className="text-amber-700" /> גבייה</h2>
-      <div className="flex flex-wrap gap-1">{viewTabs.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${view === key ? 'bg-amber-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}</div>
-      <input value={search} onChange={event => setSearch(event.target.value)} placeholder="חיפוש שם או טלפון" aria-label="חיפוש בגבייה" className="min-w-[9rem] flex-1 max-w-xs rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
-    </div>
-    <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-slate-600 shrink-0">
-      {ready && <p><strong className="text-slate-900 tabular-nums">{money(total)}</strong> · {rows.length} {view === 'paid' ? 'תשלומים' : 'אירועים'}</p>}
-      {view === 'paid' && <label>תקופה: <select value={paidRange} onChange={event => setPaidRange(event.target.value as 'month' | 'all')} className="rounded border border-slate-300 bg-white px-2 py-1"><option value="month">החודש</option><option value="all">הכול</option></select></label>}
-      {notice && <p role="status" className="font-bold text-emerald-800">{notice}</p>}
-    </div>
-    <ul className="mt-2 flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200">
-      {ready && rows.map(item => {
-        const follow = tasks.find(task => task.id === collectionTaskId(item.event.id));
-        const phone = phoneOf(item);
-        return <li key={item.event.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 pl-2">
-          <div className="min-w-[13rem] flex-1">
-            <Link to={`/events?eventId=${encodeURIComponent(item.event.id)}`} className="font-bold text-slate-900 hover:underline">{nameOf(item)}</Link>
-            <p className="text-sm text-slate-500">{view === 'paid' ? `${parseEventDateKey(item.event.paymentDate) ? `שולם ${dateLabel(item.event.paymentDate)}` : 'ללא תאריך תשלום'} · ${item.event.paymentStatus} · ` : ''}אירוע {dateLabel(item.event.date)}{follow?.deskStatus === 'no_answer' && view !== 'paid' ? <strong className="text-orange-800"> · אין מענה</strong> : follow?.dueDate && !follow.isCompleted && view !== 'paid' ? <strong className="text-amber-800"> · מעקב {dateLabel(follow.dueDate)}</strong> : null}</p>
-          </div>
-          {view !== 'paid' && phone && <a href={`tel:${phone.replace(/[^+\d]/g, '')}`} className="inline-flex items-center gap-1 text-sm font-bold text-sky-800"><Phone size={14} /><bdi dir="ltr">{phone}</bdi></a>}
-          <strong className={`min-w-[5.5rem] text-left tabular-nums ${view === 'paid' ? 'text-emerald-800' : 'text-slate-900'}`}>{money(item.amount)}</strong>
-          {view !== 'paid' && <span className="flex gap-2 text-sm font-bold"><button type="button" onClick={() => { setNotice(''); setPaying(item); }} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-white">שולם</button><button type="button" onClick={() => { setNotice(''); open(item); }} className="rounded-lg bg-amber-100 px-3 py-1.5 text-amber-900">טיפול</button></span>}
-        </li>;
-      })}
-      {(!ready || !rows.length) && <li className="py-8 text-center text-slate-500">{!ready ? 'ממתינים לסנכרון…' : query ? 'לא נמצאו תוצאות.' : view === 'paid' ? 'עדיין לא נרשמו תשלומים החודש.' : 'אין יתרות פתוחות כאן.'}</li>}
-    </ul>
+  const asideTitle = view === 'debt' ? 'נותר לגבות' : view === 'future' ? 'צפוי להתקבל' : paidRange === 'month' ? 'התקבל החודש' : 'התקבל בסך הכול';
+  const countLabel = view === 'debt' ? 'אירועים שהתקיימו' : view === 'future' ? 'אירועים שטרם התקיימו' : 'תשלומים';
+
+  return <div className="h-full min-h-0 grid gap-5 max-lg:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_300px]">
+    <section className={`${desk.pane} max-lg:order-last`} aria-label="גבייה">
+      <div className={desk.paneHead}>
+        <div className="flex flex-wrap gap-1.5">{viewTabs.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={desk.tab(view === key)}>{label}</button>)}</div>
+        {view === 'paid' && <select value={paidRange} onChange={event => setPaidRange(event.target.value as 'month' | 'all')} aria-label="תקופה" className={`${desk.field} !py-1.5`}><option value="month">החודש</option><option value="all">כל התקופה</option></select>}
+        <label className={`${desk.field} flex w-full items-center gap-2 !py-1.5 focus-within:border-desk-navy sm:mr-auto sm:w-56`}><Search size={17} className="shrink-0 text-desk-muted" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="שם או טלפון" aria-label="חיפוש בגבייה" className="min-w-0 flex-1 bg-transparent placeholder:text-desk-muted focus:outline-none" /></label>
+      </div>
+      {notice && <p role="status" className="shrink-0 bg-desk-selected px-5 py-2 font-semibold text-desk-navy">{notice}</p>}
+      <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-desk-line">
+        {ready && rows.map(item => {
+          const follow = tasks.find(task => task.id === collectionTaskId(item.event.id));
+          const phone = phoneOf(item);
+          const paidDate = parseEventDateKey(item.event.paymentDate);
+          return <li key={item.event.id} className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-5 py-2">
+            <div className="min-w-[12rem] flex-1">
+              <Link to={`/events?eventId=${encodeURIComponent(item.event.id)}`} className="block break-words font-bold leading-tight hover:underline">{nameOf(item)}</Link>
+              <p className="text-[15px] leading-snug text-desk-muted">{view === 'paid' ? `${paidDate ? `שולם ב־${dateLabel(paidDate)}` : 'ללא תאריך תשלום'}, ${item.event.paymentStatus}` : `אירוע ב־${dateLabel(item.event.date)}`}{view === 'paid' ? null : follow?.deskStatus === 'no_answer' ? <strong className="text-desk-gold"> · אין מענה</strong> : follow?.dueDate && !follow.isCompleted ? <strong className="text-desk-gold"> · מעקב ב־{dateLabel(follow.dueDate)}</strong> : null}</p>
+            </div>
+            {view !== 'paid' && phone && <a href={`tel:${phone.replace(/[^+\d]/g, '')}`} className="w-32 tabular-nums hover:underline"><bdi dir="ltr">{phone}</bdi></a>}
+            <strong className={`w-24 font-desk-title text-xl font-medium tabular-nums ${view === 'paid' ? 'text-[#23704d]' : 'text-desk-navy'}`}>{money(item.amount)}</strong>
+            {view !== 'paid' && <span className="flex gap-2"><button type="button" onClick={() => { setNotice(''); open(item); }} className={`${desk.secondary} !py-1.5`}>טיפול</button><button type="button" onClick={() => { setNotice(''); setPaying(item); }} className={`${desk.primary} !py-1.5`}>שולם</button></span>}
+          </li>;
+        })}
+        {(!ready || !rows.length) && <li className={desk.empty}>{!ready ? 'ממתינים לסנכרון…' : query ? 'לא נמצאו תוצאות.' : view === 'paid' ? 'עדיין לא נרשמו תשלומים החודש.' : 'אין יתרות פתוחות כאן.'}</li>}
+      </ul>
+    </section>
+    <aside className={`${desk.pane} px-6 py-3 lg:overflow-y-auto lg:py-5`}>
+      <div className="max-lg:flex max-lg:flex-wrap max-lg:items-baseline max-lg:gap-x-3">
+        <h2 className="font-semibold text-desk-muted">{asideTitle}</h2>
+        <p className="font-desk-title text-2xl font-medium leading-tight text-desk-navy tabular-nums lg:text-4xl">{ready ? money(total) : '—'}</p>
+        {ready && <p className="text-[15px] text-desk-muted">{rows.length} {countLabel}</p>}
+      </div>
+      {ready && view !== 'paid' && !!paid.length && <div className="mt-5 border-t border-desk-line pt-4 max-lg:hidden">
+        <h3 className={desk.label}>שולם לאחרונה</h3>
+        <ul>{paid.slice(0, 4).map(item => <li key={item.event.id} className="flex justify-between gap-3 py-1.5"><span className="min-w-0"><span className="block truncate">{nameOf(item)}</span><span className="block truncate text-sm text-desk-muted">{dateLabel(item.event.paymentDate)}, {item.event.paymentStatus}</span></span><strong className="shrink-0 text-[#23704d] tabular-nums">{money(item.amount)}</strong></li>)}</ul>
+        <button type="button" onClick={() => setView('paid')} className={`${desk.link} mt-1`}>לכל התשלומים</button>
+      </div>}
+    </aside>
     {paying && <SecretaryPayment event={paying.event} name={nameOf(paying)} balance={paying.amount} today={today} onClose={() => setPaying(null)} onSaved={text => { setPaying(null); setNotice(text); }} />}
 
-    {selected && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-3" role="dialog" aria-modal="true" aria-label="טיפול בגבייה"><div className="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-      <div className="flex justify-between items-start gap-2"><div className="min-w-0"><h3 className="font-black text-lg">טיפול בגבייה · {selected.customer?.name || selected.event.title}</h3><p className="text-sm text-slate-500">{selected.event.title} · {dateLabel(selected.event.date)} · יתרה {money(selected.amount)}</p></div><button type="button" onClick={() => setSelected(null)} aria-label="סגירה"><X size={20} /></button></div>
-      {(selected.event.phone || selected.customer?.phone) && <a href={`tel:${(selected.event.phone || selected.customer?.phone || '').replace(/[^+\d]/g, '')}`} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-sky-700"><Phone size={14} /> {selected.event.phone || selected.customer?.phone}</a>}
-      <div className="mt-3 flex gap-2 border-b border-slate-200 pb-2"><button type="button" onClick={() => { setTab('follow'); setMessage(''); }} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${tab === 'follow' ? 'bg-amber-100 text-amber-900' : 'text-slate-500'}`}>תיעוד ותזכורת</button><button type="button" onClick={() => { setTab('mail'); setMessage(''); }} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${tab === 'mail' ? 'bg-sky-100 text-sky-800' : 'text-slate-500'}`}><Mail size={14} className="inline" /> מייל</button></div>
-      {tab === 'follow' ? <div className="mt-3 space-y-3"><div className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-xs font-black text-slate-600">תיעוד אחרון</p>{loadingTask ? <p className="text-xs text-slate-500">טוענת…</p> : task?.activityLog?.length ? <ul className="mt-1 space-y-1">{task.activityLog.slice(-2).reverse().map(entry => <li key={entry.id} className="text-xs text-slate-700"><span className="text-slate-400">{new Date(entry.at).toLocaleDateString('he-IL')} · </span>{entry.text}</li>)}</ul> : <p className="text-xs text-slate-500">אין תיעוד עדיין.</p>}{task?.dueDate && !task.isCompleted && <p className="mt-1 text-xs font-bold text-amber-800">מעקב נקבע ל־{dateLabel(task.dueDate)}{task.dueTime ? ` בשעה ${task.dueTime.slice(0, 5)}` : ''}</p>}{task?.activityLog && task.activityLog.length > 2 && <Link to={`/tasks?taskId=${encodeURIComponent(task.id)}`} className="text-xs font-bold text-violet-700">לתיעוד המלא במשימה</Link>}</div>
-        <label className="block text-sm font-bold">הערה על השיחה או הטיפול<textarea value={note} onChange={event => setNote(event.target.value)} rows={2} placeholder="לדוגמה: דיברנו, ביקשו לחזור ביום ראשון" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal" /></label>
-        <div className="grid grid-cols-2 gap-2"><label className="text-sm font-bold">תאריך למעקב<input type="date" value={date} onChange={event => setDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal" /></label><label className="text-sm font-bold">שעה<input type="time" value={time} onChange={event => setTime(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal" /></label></div>
-        <div className="flex gap-2 text-xs"><span className="text-slate-500">בחירה מהירה:</span><button type="button" onClick={() => setDate(addCalendarDays(localDateKey(new Date()), 1))} className="font-bold text-amber-800">מחר</button><button type="button" onClick={() => setDate(addCalendarDays(localDateKey(new Date()), 7))} className="font-bold text-amber-800">בעוד שבוע</button></div>
-        <p className="text-xs text-slate-500">תאריך המעקב יוצר משימה למזכירה ותזכורת ב־CRM. שמירת הערה ללא תאריך יוצרת משימה פתוחה למעקב.</p><button type="button" disabled={busy || loadingTask || (!note.trim() && !date)} onClick={() => void save()} className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? 'שומרת…' : 'שמירת הטיפול'}</button> <button type="button" disabled={busy || loadingTask} onClick={() => void noAnswer()} className="rounded-lg bg-orange-100 px-4 py-2 text-sm font-bold text-orange-900 disabled:opacity-50">אין מענה</button>
-      </div> : <form onSubmit={(event) => void send(event)} className="mt-3 space-y-2"><label className="block text-sm font-bold">אל<input type="email" required value={to} onChange={event => setTo(event.target.value)} dir="ltr" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal" /></label><label className="block text-sm font-bold">נושא<input required value={subject} onChange={event => setSubject(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal" /></label><label className="block text-sm font-bold">תוכן ההודעה<textarea required rows={4} value={body} onChange={event => setBody(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal" /></label><button disabled={busy || sent} className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? 'שולחת…' : sent ? 'נשלח' : 'שליחת מייל'}</button></form>}
-      {message && <p role="status" className="mt-3 text-sm font-bold text-slate-700">{message}</p>}
+    {selected && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-desk-navy-dark/60 p-3" role="dialog" aria-modal="true" aria-label="טיפול בגבייה"><div className="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+      <div className="flex justify-between items-start gap-2"><div className="min-w-0"><h3 className="font-desk-title text-xl font-medium text-desk-navy">טיפול בגבייה · {selected.customer?.name || selected.event.title}</h3><p className="text-sm text-desk-muted">{selected.event.title} · {dateLabel(selected.event.date)} · יתרה {money(selected.amount)}</p></div><button type="button" onClick={() => setSelected(null)} aria-label="סגירה"><X size={20} /></button></div>
+      {(selected.event.phone || selected.customer?.phone) && <a href={`tel:${(selected.event.phone || selected.customer?.phone || '').replace(/[^+\d]/g, '')}`} className="mt-2 inline-flex items-center gap-1 font-bold text-desk-navy"><Phone size={14} /> {selected.event.phone || selected.customer?.phone}</a>}
+      <div className="mt-3 flex gap-2 border-b border-desk-line pb-2"><button type="button" onClick={() => { setTab('follow'); setMessage(''); }} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${tab === 'follow' ? 'bg-desk-navy text-white' : 'text-desk-muted'}`}>תיעוד ותזכורת</button><button type="button" onClick={() => { setTab('mail'); setMessage(''); }} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${tab === 'mail' ? 'bg-desk-navy text-white' : 'text-desk-muted'}`}><Mail size={14} className="inline" /> מייל</button></div>
+      {tab === 'follow' ? <div className="mt-3 space-y-3"><div className="rounded-lg bg-desk-bg px-3 py-2"><p className="text-sm font-bold text-desk-gold">תיעוד אחרון</p>{loadingTask ? <p className="text-xs text-desk-muted">טוען…</p> : task?.activityLog?.length ? <ul className="mt-1 space-y-1">{task.activityLog.slice(-2).reverse().map(entry => <li key={entry.id} className="text-xs text-desk-ink"><span className="text-desk-muted">{new Date(entry.at).toLocaleDateString('he-IL')} · </span>{entry.text}</li>)}</ul> : <p className="text-xs text-desk-muted">אין תיעוד עדיין.</p>}{task?.dueDate && !task.isCompleted && <p className="mt-1 text-xs font-bold text-desk-gold">מעקב נקבע ל־{dateLabel(task.dueDate)}{task.dueTime ? ` בשעה ${task.dueTime.slice(0, 5)}` : ''}</p>}{task?.activityLog && task.activityLog.length > 2 && <Link to={`/tasks?taskId=${encodeURIComponent(task.id)}`} className="text-xs font-bold text-desk-navy">לתיעוד המלא במשימה</Link>}</div>
+        <label className="block text-sm font-bold">הערה על השיחה או הטיפול<textarea value={note} onChange={event => setNote(event.target.value)} rows={2} placeholder="לדוגמה: דיברנו, ביקשו לחזור ביום ראשון" className="mt-1 w-full rounded-lg border border-desk-line p-2 text-sm font-normal" /></label>
+        <div className="grid grid-cols-2 gap-2"><label className="text-sm font-bold">תאריך למעקב<input type="date" value={date} onChange={event => setDate(event.target.value)} className="mt-1 w-full rounded-lg border border-desk-line p-2 text-sm font-normal" /></label><label className="text-sm font-bold">שעה<input type="time" value={time} onChange={event => setTime(event.target.value)} className="mt-1 w-full rounded-lg border border-desk-line p-2 text-sm font-normal" /></label></div>
+        <div className="flex gap-2 text-xs"><span className="text-desk-muted">בחירה מהירה:</span><button type="button" onClick={() => setDate(addCalendarDays(localDateKey(new Date()), 1))} className="font-bold text-desk-gold">מחר</button><button type="button" onClick={() => setDate(addCalendarDays(localDateKey(new Date()), 7))} className="font-bold text-desk-gold">בעוד שבוע</button></div>
+        <p className="text-xs text-desk-muted">תאריך המעקב יוצר משימה למזכירה ותזכורת ב־CRM. שמירת הערה ללא תאריך יוצרת משימה פתוחה למעקב.</p><button type="button" disabled={busy || loadingTask || (!note.trim() && !date)} onClick={() => void save()} className={desk.primary}>{busy ? 'שומר…' : 'שמירת הטיפול'}</button> <button type="button" disabled={busy || loadingTask} onClick={() => void noAnswer()} className={desk.gold}>אין מענה</button>
+      </div> : <form onSubmit={(event) => void send(event)} className="mt-3 space-y-2"><label className="block text-sm font-bold">אל<input type="email" required value={to} onChange={event => setTo(event.target.value)} dir="ltr" className="mt-1 w-full rounded-lg border border-desk-line p-2 text-sm font-normal" /></label><label className="block text-sm font-bold">נושא<input required value={subject} onChange={event => setSubject(event.target.value)} className="mt-1 w-full rounded-lg border border-desk-line p-2 text-sm font-normal" /></label><label className="block text-sm font-bold">תוכן ההודעה<textarea required rows={4} value={body} onChange={event => setBody(event.target.value)} className="mt-1 w-full rounded-lg border border-desk-line p-2 text-sm font-normal" /></label><button disabled={busy || sent} className={desk.primary}>{busy ? 'שולח…' : sent ? 'נשלח' : 'שליחת מייל'}</button></form>}
+      {message && <p role="status" className="mt-3 text-sm font-bold text-desk-ink">{message}</p>}
     </div></div>}
-  </section>;
+  </div>;
 };
 export default SecretaryCollections;

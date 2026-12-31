@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import SecretaryDialog from './SecretaryDialog';
+import { desk } from './secretaryStyle';
 
 type UsefulPhone = { id: string; name: string; phone: string };
 const STORAGE_KEY = 'secretary_useful_phones_v1';
@@ -77,31 +78,31 @@ const SecretaryPhones: React.FC = () => {
     if (save(next)) setRemoved(null);
   };
 
-  return <section className="min-w-0 min-h-0 flex flex-col text-slate-900" aria-labelledby="secretary-phones-heading">
-    <div className="flex shrink-0 items-center justify-between gap-1">
-      <h3 id="secretary-phones-heading" className="min-w-0 text-lg font-black"><Phone size={18} className="inline ml-1.5 text-sky-700" />טלפונים שימושיים</h3>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="shrink-0 text-sm font-bold text-sky-800 underline">ניהול</button>
+  return <section className={desk.pane} aria-labelledby="secretary-phones-heading">
+    <div className={`${desk.paneHead} justify-between`}>
+      <h2 id="secretary-phones-heading" className={desk.heading}>טלפונים שימושיים</h2>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={desk.link}>ניהול</button>
     </div>
-    <div className="min-h-0 overflow-y-auto">
-      {phones.length ? phones.map(item => <a key={item.id} href={`tel:${dialNumber(item.phone)}`} className="block border-b border-slate-200 py-2 text-sm text-slate-700 hover:underline" aria-label={`חיוג אל ${item.name}, ${item.phone}`}>
-        <span className="block truncate">{item.name}</span><bdi className="block text-right font-black" dir="ltr">{item.phone}</bdi>
-      </a>) : <p className="mt-2 text-sm text-slate-500">אפשר להוסיף מספרים בניהול.</p>}
+    <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-desk-line">
+      {phones.length ? phones.map(item => <a key={item.id} href={`tel:${dialNumber(item.phone)}`} className="block px-5 py-2.5 hover:bg-desk-bg" aria-label={`חיוג אל ${item.name}, ${item.phone}`}>
+        <span className="block truncate">{item.name}</span><bdi className="block text-right font-bold text-desk-navy" dir="ltr">{item.phone}</bdi>
+      </a>) : <p className="px-5 py-4 text-desk-muted">אפשר להוסיף מספרים בניהול.</p>}
     </div>
     {open && <SecretaryDialog title="טלפונים שימושיים" onClose={() => { setOpen(false); resetForm(); setRemoved(null); }}>
-      <p className="text-xs text-slate-500">המספרים נשמרים בדפדפן הזה בלבד.</p>
-      {phones.length ? <ul className="mt-3 divide-y divide-slate-100">
+      <p className="text-sm text-desk-muted">המספרים נשמרים בדפדפן הזה בלבד.</p>
+      {phones.length ? <ul className="mt-3 divide-y divide-desk-line">
         {phones.map((item, index) => <li key={item.id} className="flex items-center gap-2 py-3">
-          <a href={`tel:${dialNumber(item.phone)}`} className="min-w-0 flex-1 rounded-lg text-sm hover:text-rose-700" aria-label={`חיוג אל ${item.name}, ${item.phone}`}><span className="block break-words font-bold">{item.name}</span><bdi className="block text-right text-slate-600" dir="ltr">{item.phone}</bdi></a>
-          <button type="button" onClick={() => startEditing(item)} aria-label={`עריכת ${item.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Pencil size={16} /></button>
-          <button type="button" onClick={() => remove(item, index)} aria-label={`מחיקת ${item.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"><Trash2 size={16} /></button>
+          <a href={`tel:${dialNumber(item.phone)}`} className="min-w-0 flex-1 rounded-lg text-sm hover:text-desk-navy" aria-label={`חיוג אל ${item.name}, ${item.phone}`}><span className="block break-words font-bold">{item.name}</span><bdi className="block text-right text-desk-muted" dir="ltr">{item.phone}</bdi></a>
+          <button type="button" onClick={() => startEditing(item)} aria-label={`עריכת ${item.name}`} className="rounded-lg p-2 text-desk-muted hover:bg-desk-selected"><Pencil size={16} /></button>
+          <button type="button" onClick={() => remove(item, index)} aria-label={`מחיקת ${item.name}`} className="rounded-lg p-2 text-desk-muted hover:bg-rose-50 hover:text-rose-700"><Trash2 size={16} /></button>
         </li>)}
-      </ul> : <p className="mt-4 text-sm text-slate-500">עדיין אין מספרים ברשימה.</p>}
-      {removed && <p role="status" className="mt-2 text-xs text-slate-600">המספר הוסר. <button type="button" onClick={undoRemove} className="font-bold text-rose-700 underline">שחזור</button></p>}
-      {!showForm ? <button type="button" onClick={() => startEditing()} className="mt-4 inline-flex items-center gap-1 rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white hover:bg-rose-800"><Plus size={16} /> הוספת מספר</button> : <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl bg-rose-50 p-3">
+      </ul> : <p className="mt-4 text-sm text-desk-muted">עדיין אין מספרים ברשימה.</p>}
+      {removed && <p role="status" className="mt-2 text-xs text-desk-muted">המספר הוסר. <button type="button" onClick={undoRemove} className="font-bold text-desk-navy underline">שחזור</button></p>}
+      {!showForm ? <button type="button" onClick={() => startEditing()} className={`mt-4 ${desk.primary}`}><Plus size={16} /> הוספת מספר</button> : <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl bg-desk-bg p-3">
         <h4 className="text-sm font-bold">{editingId ? 'עריכת מספר' : 'מספר חדש'}</h4>
-        <label className="block text-sm font-bold">שם<input value={name} onChange={event => setName(event.target.value)} required className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
-        <label className="block text-sm font-bold">טלפון<input type="tel" value={phone} onChange={event => setPhone(event.target.value)} required dir="ltr" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-normal" /></label>
-        <div className="flex gap-2"><button type="submit" className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white hover:bg-rose-800">שמירה</button><button type="button" onClick={resetForm} className="rounded-lg bg-white px-3 py-2 text-sm font-bold text-slate-700">ביטול</button></div>
+        <label className="block text-sm font-bold">שם<input value={name} onChange={event => setName(event.target.value)} required className="mt-1 w-full rounded-lg border border-desk-edge bg-white px-3 py-2 font-normal" /></label>
+        <label className="block text-sm font-bold">טלפון<input type="tel" value={phone} onChange={event => setPhone(event.target.value)} required dir="ltr" className="mt-1 w-full rounded-lg border border-desk-edge bg-white px-3 py-2 text-right font-normal" /></label>
+        <div className="flex gap-2"><button type="submit" className={desk.primary}>שמירה</button><button type="button" onClick={resetForm} className={desk.secondary}>ביטול</button></div>
       </form>}
       {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
     </SecretaryDialog>}

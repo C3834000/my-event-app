@@ -19,12 +19,12 @@ const SecretaryDialog: React.FC<{ title: string; onClose: () => void; wide?: boo
     aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget) onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-    className={`fixed m-auto w-[calc(100%-1.5rem)] ${wide ? 'max-w-4xl' : 'max-w-xl'} max-h-[90dvh] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/60`}
+    className={`fixed m-auto w-[calc(100%-1.5rem)] ${wide ? 'max-w-4xl' : 'max-w-xl'} max-h-[90dvh] overflow-hidden rounded-2xl bg-white p-0 text-desk-ink shadow-2xl backdrop:bg-desk-navy-dark/60`}
   >
     <div className="flex max-h-[90dvh] flex-col" dir="rtl">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <h3 id={titleId} className="text-lg font-black">{title}</h3>
-        <button type="button" autoFocus onClick={onClose} aria-label="סגירה" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600"><X size={20} /></button>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-desk-line px-5 py-3.5">
+        <h3 id={titleId} className="font-desk-title text-xl font-medium text-desk-navy">{title}</h3>
+        <button type="button" autoFocus onClick={onClose} aria-label="סגירה" className="rounded-lg p-2 text-desk-muted hover:bg-desk-selected focus-visible:outline focus-visible:outline-2 focus-visible:outline-desk-gold"><X size={20} /></button>
       </div>
       <div className="min-h-0 overflow-y-auto p-5">{children}</div>
     </div>

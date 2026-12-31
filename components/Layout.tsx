@@ -87,7 +87,8 @@ const Layout: React.FC = () => {
       {/* Mobile Menu Button */}
       <button 
         onClick={() => setIsSidebarOpen(true)}
-        className={`${fixedDesk ? 'top-2 right-2' : 'lg:hidden top-4 right-4'} fixed z-40 bg-slate-900 text-white p-2 rounded-xl shadow-lg`}
+        aria-label="פתיחת תפריט"
+        className={`${fixedDesk ? 'top-5 right-3 text-desk-mist hover:bg-white/10 hover:text-white' : 'lg:hidden top-4 right-4 bg-slate-900 text-white shadow-lg'} fixed z-40 p-2 rounded-xl`}
       >
         <Menu size={24} />
       </button>
@@ -101,7 +102,7 @@ const Layout: React.FC = () => {
       )}
 
       {/* Sidebar - Fixed Height */}
-      <div className={`fixed inset-y-0 right-0 z-[60] transform transition-transform duration-300 ${fixedDesk ? '' : 'lg:translate-x-0 lg:static lg:block'} ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+      <div className={`fixed inset-y-0 right-0 z-[60] transform transition-transform duration-300 ${fixedDesk ? '' : 'lg:translate-x-0 lg:static lg:block'} ${isSidebarOpen ? 'translate-x-0' : `translate-x-full ${fixedDesk ? 'invisible' : ''}`}`}>
         {fixedDesk && isSidebarOpen && <button type="button" onClick={() => setIsSidebarOpen(false)} aria-label="סגירת תפריט" className="hidden lg:block absolute top-4 left-4 z-[70] text-slate-400 hover:text-white"><X size={24} /></button>}
         <Sidebar onClose={() => setIsSidebarOpen(false)} />
       </div>

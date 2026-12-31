@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { emailsService } from '../services/supabase';
 import type { Email } from '../types';
+import { desk } from './secretaryStyle';
+
+const sentLabel = (value?: string) => { const date = new Date(value || ''); return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 
 const SecretaryMail: React.FC = () => {
   const { userEmail, emailsSyncing, syncGmail } = useApp();
@@ -23,11 +26,11 @@ const SecretaryMail: React.FC = () => {
     return { rows: unread.length ? unread : group(incoming), unreadCount: unread.length };
   }, [emails]);
   const requestSync = async () => { setMessage(''); const result = await syncGmail(); setMessage(result.ok ? 'הסנכרון התחיל ברקע.' : 'לא ניתן להתחיל סנכרון.'); };
-  return <section className="h-full min-h-0 flex flex-col " aria-labelledby="secretary-mail-heading">
-    <div className="flex items-center justify-between gap-1 shrink-0"><h2 id="secretary-mail-heading" className="flex items-center gap-2 text-lg font-black text-slate-900"><Mail size={20} className="text-teal-700" /> דואר קליכיף</h2><Link to="/mail" className="text-sm font-bold text-teal-800">לכל הדואר</Link></div>
-    <p className="truncate text-right text-sm text-slate-500 shrink-0" dir="ltr">{userEmail} · {unreadCount} שיחות שלא נקראו</p>
-    <div className="flex-1 min-h-0 overflow-y-auto">{error ? <p className="mt-1 text-xs text-amber-800">לא ניתן לטעון את הדואר כרגע{loaded ? '; מוצג מידע קודם.' : '.'}</p> : !loaded ? <p className="mt-1 text-xs text-teal-700">טוענת דואר…</p> : rows.length ? rows.map(email => <Link key={email.id} to={`/mail?threadId=${encodeURIComponent(email.threadId || email.id)}`} className="block truncate border-b border-slate-200 py-2.5 text-sm text-slate-700 hover:text-teal-700"><strong>{email.subject || '(ללא נושא)'}</strong> · {email.fromName || email.fromEmail || 'שולח לא ידוע'}</Link>) : <p className="mt-1 text-xs text-teal-700">אין הודעות נכנסות בנתונים שנטענו.</p>}</div>
-    <div className="flex gap-3 pt-2 text-sm font-bold text-teal-800 shrink-0"><button type="button" onClick={() => void refresh()}><RefreshCw size={11} className="inline" /> רענון</button><button type="button" disabled={emailsSyncing} onClick={() => void requestSync()}>{emailsSyncing ? 'מסנכרנת…' : 'סנכרון Gmail'}</button>{message && <span role="status" className="truncate">{message}</span>}</div>
+  return <section className={`h-full ${desk.pane}`} aria-labelledby="secretary-mail-heading">
+    <div className={desk.paneHead}><h2 id="secretary-mail-heading" className={desk.heading}>דואר קליכיף</h2><p className="min-w-0 flex-1 truncate text-[15px] text-desk-muted">{unreadCount ? `${unreadCount} שיחות שלא נקראו` : 'אין שיחות שלא נקראו'} · <bdi dir="ltr">{userEmail}</bdi></p>
+      {message && <span role="status" className="text-[15px] text-desk-muted">{message}</span>}
+      <button type="button" disabled={emailsSyncing} onClick={() => void requestSync()} className={desk.secondary}><RefreshCw size={16} />{emailsSyncing ? 'מסנכרן…' : 'בדיקת דואר חדש'}</button><Link to="/mail" className={desk.primary}>לכל הדואר</Link></div>
+    <div className="flex-1 min-h-0 overflow-y-auto">{error ? <p className="bg-red-50 px-5 py-2 text-red-800">לא ניתן לטעון את הדואר כרגע{loaded ? '; מוצג מידע קודם.' : '.'}</p> : !loaded ? <p className={desk.empty}>טוען דואר…</p> : rows.length ? rows.map(email => <Link key={email.id} to={`/mail?threadId=${encodeURIComponent(email.threadId || email.id)}`} className="grid items-baseline gap-x-5 border-b border-desk-line px-5 py-3 hover:bg-desk-bg md:grid-cols-[13rem_minmax(0,1fr)_auto]"><span className="truncate font-semibold text-desk-navy">{email.fromName || email.fromEmail || 'שולח לא ידוע'}</span><span className={`truncate ${email.isRead === false ? 'font-bold' : ''}`}>{email.subject || '(ללא נושא)'}</span><time className="text-[15px] text-desk-muted">{sentLabel(email.sentAt || email.createdAt)}</time></Link>) : <p className={desk.empty}>אין הודעות נכנסות בנתונים שנטענו.</p>}</div>
   </section>;
 };
 export default SecretaryMail;

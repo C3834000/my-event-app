@@ -12,7 +12,7 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>" />
     <title>קליכיף CRM - ניהול אירועים ולקוחות</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;700&display=swap" rel="stylesheet">
     <script>
       tailwind.config = {
         safelist: [
@@ -29,6 +29,8 @@
           extend: {
             fontFamily: {
               sans: ['Heebo', 'sans-serif'],
+              desk: ['Assistant', 'Heebo', 'sans-serif'],
+              'desk-title': ['"Frank Ruhl Libre"', 'David', 'serif'],
             },
             colors: {
               primary: '#5b21b6', // Deep purple
@@ -37,6 +39,22 @@
               success: '#22c55e',
               warning: '#f59e0b',
               danger: '#ef4444',
+              // שולחן המזכירה: כחול וזהב מהלוגו
+              desk: {
+                navy: '#143252',
+                'navy-dark': '#0d243d',
+                mist: '#b9cadb',
+                bg: '#f3f6f9',
+                selected: '#eaf0f7',
+                line: '#dde5ed',
+                edge: '#c6d2de',
+                ink: '#1c2c3e',
+                muted: '#5d6e80',
+                gold: '#8a6316',
+                'gold-soft': '#f6e6c4',
+                'gold-ink': '#5f430b',
+                'gold-light': '#f3cf86',
+              },
             }
           },
         },
